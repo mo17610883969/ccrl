@@ -23,7 +23,7 @@ from app.utils.misc import empty_gif, placeholder_img, get_proxy_host_url, \
     fetch_favicon
 from app.filter import Filter
 from app.utils.misc import read_config_bool, get_client_ip, get_request_url, \
-    check_for_update, encrypt_string
+    check_for_update, encrypt_string, log_query
 from app.utils.widgets import *
 from app.utils.results import bold_search_terms,\
     add_currency_card, check_currency, get_tabs_content
@@ -347,6 +347,12 @@ def search():
     # Redirect to home if invalid/blank search
     if not query:
         return redirect(url_for('.index'))
+
+    # Optionally record the decrypted query for self-hosted usage insights.
+    # Gated behind WHOOGLE_QUERY_LOG and deliberately stores no IP or other
+    # request metadata. Runs after the blank/bang checks so only genuine,
+    # processed searches are logged.
+    log_query(query)
 
     # Generate response and number of external elements from the page
     try:

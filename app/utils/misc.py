@@ -2,8 +2,11 @@ import base64
 import hashlib
 import contextlib
 import io
+import json
 import os
 import re
+import threading
+from datetime import datetime, timezone
 
 import httpx
 from urllib.parse import urlparse
@@ -69,6 +72,73 @@ def get_client_ip(r: Request) -> str:
         return r.environ['REMOTE_ADDR']
 
     return r.environ['HTTP_X_FORWARDED_FOR']
+
+
+# Serializes concurrent writes to the query log within a single process so that
+# lines from simultaneous requests can't interleave or race during rotation.
+_query_log_lock = threading.Lock()
+
+QUERY_LOG_DEFAULT_PATH = '/config/query_log.jsonl'
+QUERY_LOG_DEFAULT_MAX_BYTES = 10 * 1024 * 1024  # 10 MiB
+
+
+def log_query(query: str) -> None:
+    """Append a single search query to the optional query log.
+
+    Logging is opt-in and only happens when WHOOGLE_QUERY_LOG is enabled. To
+    preserve user privacy, only the query text and a UTC ISO 8601 timestamp are
+    recorded -- never the client IP address or any other request metadata.
+
+    The log is written as JSON Lines (one JSON object per line) to the path in
+    WHOOGLE_QUERY_LOG_PATH (default ``/config/query_log.jsonl``). To bound disk
+    usage, the file is rotated to a single ``.1`` backup once it grows past
+    WHOOGLE_QUERY_LOG_MAX_BYTES (default 10 MiB; set to 0 to disable rotation).
+
+    Any filesystem error is swallowed so that query logging can never break the
+    ability to serve a search.
+
+    Args:
+        query: The decrypted, plaintext search query to record.
+    """
+    if not read_config_bool('WHOOGLE_QUERY_LOG'):
+        return
+
+    query = (query or '').strip()
+    if not query:
+        return
+
+    log_path = os.getenv('WHOOGLE_QUERY_LOG_PATH', QUERY_LOG_DEFAULT_PATH)
+
+    try:
+        max_bytes = int(os.getenv(
+            'WHOOGLE_QUERY_LOG_MAX_BYTES', str(QUERY_LOG_DEFAULT_MAX_BYTES)))
+    except ValueError:
+        max_bytes = QUERY_LOG_DEFAULT_MAX_BYTES
+
+    line = json.dumps({
+        'timestamp': datetime.now(timezone.utc).isoformat(),
+        'query': query,
+    }, ensure_ascii=False) + '\n'
+
+    # Hold the lock across the size check, rotation, and write so the whole
+    # operation is atomic relative to other threads. Opening in append mode
+    # additionally makes each small write atomic at the OS level, which guards
+    # against interleaving if the app is ever run with multiple processes.
+    with _query_log_lock:
+        try:
+            parent = os.path.dirname(log_path)
+            if parent and not os.path.isdir(parent):
+                os.makedirs(parent, exist_ok=True)
+
+            if (max_bytes > 0 and os.path.isfile(log_path)
+                    and os.path.getsize(log_path) >= max_bytes):
+                os.replace(log_path, f'{log_path}.1')
+
+            with open(log_path, 'a', encoding='utf-8') as log_file:
+                log_file.write(line)
+        except OSError:
+            # Never let a logging failure interfere with serving the search.
+            pass
 
 
 def get_request_url(url: str) -> str:

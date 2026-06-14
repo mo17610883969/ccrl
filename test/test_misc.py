@@ -1,7 +1,11 @@
+import json
+from datetime import datetime
+
 from cryptography.fernet import Fernet
 
 from app import app
 from app.models.endpoint import Endpoint
+from app.utils.misc import log_query
 from app.utils.session import generate_key, valid_user_session
 
 JAPAN_PREFS = 'uG7IBICwK7FgMJNpUawp2tKDb1Omuv_euy-cJHVZ' \
@@ -67,4 +71,79 @@ def test_prefs_url(client):
     rv = client.get(f'{base_url}&preferences={JAPAN_PREFS}')
     assert rv._status_code == 200
     assert b'ja.wikipedia.org' in rv.data
+
+
+def test_query_log_disabled_by_default(monkeypatch, tmp_path):
+    log_path = tmp_path / 'query_log.jsonl'
+    monkeypatch.delenv('WHOOGLE_QUERY_LOG', raising=False)
+    monkeypatch.setenv('WHOOGLE_QUERY_LOG_PATH', str(log_path))
+
+    log_query('a private search')
+
+    # Nothing should be written unless the feature is explicitly enabled
+    assert not log_path.exists()
+
+
+def test_query_log_writes_jsonl(monkeypatch, tmp_path):
+    log_path = tmp_path / 'query_log.jsonl'
+    monkeypatch.setenv('WHOOGLE_QUERY_LOG', '1')
+    monkeypatch.setenv('WHOOGLE_QUERY_LOG_PATH', str(log_path))
+
+    log_query('hello world')
+
+    lines = log_path.read_text(encoding='utf-8').splitlines()
+    assert len(lines) == 1
+
+    entry = json.loads(lines[0])
+    assert entry['query'] == 'hello world'
+    # Timestamp must be a valid ISO 8601 string
+    assert datetime.fromisoformat(entry['timestamp'])
+    # Privacy guarantee: only timestamp + query, never IP or other metadata
+    assert set(entry.keys()) == {'timestamp', 'query'}
+
+
+def test_query_log_preserves_unicode(monkeypatch, tmp_path):
+    log_path = tmp_path / 'query_log.jsonl'
+    monkeypatch.setenv('WHOOGLE_QUERY_LOG', '1')
+    monkeypatch.setenv('WHOOGLE_QUERY_LOG_PATH', str(log_path))
+
+    log_query('隐私搜索')
+
+    entry = json.loads(log_path.read_text(encoding='utf-8').splitlines()[0])
+    assert entry['query'] == '隐私搜索'
+
+
+def test_query_log_appends_and_skips_blank(monkeypatch, tmp_path):
+    log_path = tmp_path / 'query_log.jsonl'
+    monkeypatch.setenv('WHOOGLE_QUERY_LOG', '1')
+    monkeypatch.setenv('WHOOGLE_QUERY_LOG_PATH', str(log_path))
+
+    log_query('first')
+    log_query('   ')   # whitespace-only -> skipped
+    log_query('')      # empty -> skipped
+    log_query('second')
+
+    lines = log_path.read_text(encoding='utf-8').splitlines()
+    assert [json.loads(line)['query'] for line in lines] == ['first', 'second']
+
+
+def test_query_log_rotation(monkeypatch, tmp_path):
+    log_path = tmp_path / 'query_log.jsonl'
+    monkeypatch.setenv('WHOOGLE_QUERY_LOG', '1')
+    monkeypatch.setenv('WHOOGLE_QUERY_LOG_PATH', str(log_path))
+    # Force rotation once the file exceeds a tiny size cap
+    monkeypatch.setenv('WHOOGLE_QUERY_LOG_MAX_BYTES', '10')
+
+    log_query('first entry well over ten bytes')
+    # File now exceeds the cap, so the next write rotates it to ".1"
+    log_query('second entry')
+
+    backup = tmp_path / 'query_log.jsonl.1'
+    assert backup.exists()
+
+    backup_entry = json.loads(backup.read_text(encoding='utf-8').splitlines()[0])
+    assert backup_entry['query'] == 'first entry well over ten bytes'
+
+    current_entry = json.loads(log_path.read_text(encoding='utf-8').splitlines()[0])
+    assert current_entry['query'] == 'second entry'
 

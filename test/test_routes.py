@@ -16,6 +16,32 @@ def test_search(client):
     assert rv._status_code == 200
 
 
+def test_search_query_logging(client, monkeypatch, tmp_path):
+    log_path = tmp_path / 'query_log.jsonl'
+    monkeypatch.setenv('WHOOGLE_QUERY_LOG', '1')
+    monkeypatch.setenv('WHOOGLE_QUERY_LOG_PATH', str(log_path))
+
+    rv = client.get(f'/{Endpoint.search}?q=logged+search')
+    assert rv._status_code == 200
+
+    lines = log_path.read_text(encoding='utf-8').splitlines()
+    assert len(lines) == 1
+
+    entry = json.loads(lines[0])
+    assert entry['query'] == 'logged search'
+    assert set(entry.keys()) == {'timestamp', 'query'}
+
+
+def test_search_no_logging_by_default(client, monkeypatch, tmp_path):
+    log_path = tmp_path / 'query_log.jsonl'
+    monkeypatch.delenv('WHOOGLE_QUERY_LOG', raising=False)
+    monkeypatch.setenv('WHOOGLE_QUERY_LOG_PATH', str(log_path))
+
+    rv = client.get(f'/{Endpoint.search}?q=unlogged+search')
+    assert rv._status_code == 200
+    assert not log_path.exists()
+
+
 def test_feeling_lucky(client):
     # Bang at beginning of query
     rv = client.get(f'/{Endpoint.search}?q=!%20wikipedia')
