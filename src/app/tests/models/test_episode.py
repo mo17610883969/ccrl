@@ -65,6 +65,132 @@ class EpisodeModel(TestCase):
 
         self.assertEqual(self.season.status, Status.COMPLETED.value)
 
+    def test_episode_save_no_external_api_call(self):
+        """Test that Episode.save does not call external API for max_progress."""
+        # Create all 3 episode items in DB
+        for i in range(1, 4):
+            Item.objects.create(
+                media_id="1668",
+                source=Sources.TMDB.value,
+                media_type=MediaTypes.EPISODE.value,
+                title="Friends",
+                image="http://example.com/image.jpg",
+                season_number=1,
+                episode_number=i,
+            )
+
+        # Watch episode 1 - should NOT be finale (DB has 3 episodes)
+        item_ep1 = Item.objects.get(
+            media_id="1668",
+            media_type=MediaTypes.EPISODE.value,
+            season_number=1,
+            episode_number=1,
+        )
+        with patch("app.models.providers.services.get_media_metadata") as mock_api:
+            Episode.objects.create(
+                item=item_ep1,
+                related_season=self.season,
+                end_date=datetime(2023, 6, 1, 0, 0, tzinfo=UTC),
+            )
+            # Verify no external API was called during Episode.save
+            mock_api.assert_not_called()
+
+        self.season.refresh_from_db()
+        self.assertEqual(self.season.status, Status.IN_PROGRESS.value)
+
+        # Watch episode 2 - still not finale
+        item_ep2 = Item.objects.get(
+            media_id="1668",
+            media_type=MediaTypes.EPISODE.value,
+            season_number=1,
+            episode_number=2,
+        )
+        Episode.objects.create(
+            item=item_ep2,
+            related_season=self.season,
+            end_date=datetime(2023, 6, 2, 0, 0, tzinfo=UTC),
+        )
+
+        self.season.refresh_from_db()
+        self.assertEqual(self.season.status, Status.IN_PROGRESS.value)
+
+        # Watch episode 3 (finale) - should complete the season
+        item_ep3 = Item.objects.get(
+            media_id="1668",
+            media_type=MediaTypes.EPISODE.value,
+            season_number=1,
+            episode_number=3,
+        )
+        # Mock only for _start_next_available_season which is called after completion
+        with patch("app.models.providers.services.get_media_metadata") as mock_api:
+            mock_api.return_value = {
+                "related": {"seasons": [{"season_number": 1}]},
+            }
+            Episode.objects.create(
+                item=item_ep3,
+                related_season=self.season,
+                end_date=datetime(2023, 6, 3, 0, 0, tzinfo=UTC),
+            )
+
+        self.season.refresh_from_db()
+        self.assertEqual(self.season.status, Status.COMPLETED.value)
+
+    def test_episode_delete_updates_max_progress(self):
+        """Test that deleting an episode correctly updates max_progress from DB."""
+        # Create 3 episode items
+        items = []
+        for i in range(1, 4):
+            item = Item.objects.create(
+                media_id="1668",
+                source=Sources.TMDB.value,
+                media_type=MediaTypes.EPISODE.value,
+                title="Friends",
+                image="http://example.com/image.jpg",
+                season_number=1,
+                episode_number=i,
+            )
+            items.append(item)
+
+        # Create episodes for all 3
+        episodes = []
+        for i, item in enumerate(items):
+            ep = Episode.objects.create(
+                item=item,
+                related_season=self.season,
+                end_date=datetime(2023, 6, i + 1, 0, 0, tzinfo=UTC),
+            )
+            episodes.append(ep)
+
+        # After watching all 3, season should be completed
+        self.season.refresh_from_db()
+        self.assertEqual(self.season.status, Status.COMPLETED.value)
+
+        # Delete the last episode (ep 3)
+        # Mock for _start_next_available_season called via _handle_completed_season
+        with patch("app.models.providers.services.get_media_metadata") as mock_api:
+            mock_api.return_value = {
+                "related": {"seasons": [{"season_number": 1}]},
+            }
+            episodes[2].delete()
+
+        # Season should now be in progress since we deleted the finale
+        self.season.refresh_from_db()
+        self.assertEqual(self.season.status, Status.IN_PROGRESS.value)
+
+        # Now re-add the episode - season should complete again
+        with patch("app.models.providers.services.get_media_metadata") as mock_api:
+            mock_api.return_value = {
+                "related": {"seasons": [{"season_number": 1}]},
+            }
+            Episode.objects.create(
+                item=items[2],
+                related_season=self.season,
+                end_date=datetime(2023, 6, 4, 0, 0, tzinfo=UTC),
+            )
+
+        self.season.refresh_from_db()
+        self.assertEqual(self.season.status, Status.COMPLETED.value)
+
 
 class EpisodeStatusTests(TestCase):
     """Test how Episode model affects Season and TV statuses."""
@@ -114,18 +240,18 @@ class EpisodeStatusTests(TestCase):
             episode_number=1,
         )
 
-    @patch("app.models.providers.services.get_media_metadata")
-    def test_first_episode_sets_season_in_progress(self, mock_get_metadata):
+    def test_first_episode_sets_season_in_progress(self):
         """Test first episode sets season to IN_PROGRESS."""
-        mock_metadata = {
-            "season/1": {
-                "episodes": [{"episode_number": 1}, {"episode_number": 2}],
-            },
-            "related": {
-                "seasons": [{"season_number": 1}],
-            },
-        }
-        mock_get_metadata.return_value = mock_metadata
+        # Pre-create episode 2 item in DB so max_progress = 2
+        Item.objects.create(
+            media_id="123",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.EPISODE.value,
+            title="Test Episode 2",
+            image="http://example.com/image.jpg",
+            season_number=1,
+            episode_number=2,
+        )
 
         Episode.objects.create(
             item=self.episode_item,
@@ -142,15 +268,13 @@ class EpisodeStatusTests(TestCase):
     @patch("app.models.providers.services.get_media_metadata")
     def test_last_episode_sets_season_completed(self, mock_get_metadata):
         """Test last episode sets season to COMPLETED."""
-        mock_metadata = {
-            "season/1": {
-                "episodes": [{"episode_number": 1}],
-            },
+        # Only 1 episode in DB (episode 1), so max_progress = 1 -> is_finale = True
+        # Mock is needed for _handle_completed_season -> _start_next_available_season
+        mock_get_metadata.return_value = {
             "related": {
                 "seasons": [{"season_number": 1}],
             },
         }
-        mock_get_metadata.return_value = mock_metadata
 
         Episode.objects.create(
             item=self.episode_item,
@@ -164,22 +288,27 @@ class EpisodeStatusTests(TestCase):
         self.tv.refresh_from_db()
         self.assertEqual(self.tv.status, Status.COMPLETED.value)
 
-    @patch("app.models.providers.services.get_media_metadata")
-    def test_middle_episode_does_not_change_status(self, mock_get_metadata):
+    def test_middle_episode_does_not_change_status(self):
         """Test middle episode doesn't change season/TV status."""
-        mock_metadata = {
-            "season/1": {
-                "episodes": [
-                    {"episode_number": 1},
-                    {"episode_number": 2},
-                    {"episode_number": 3},
-                ],
-            },
-            "related": {
-                "seasons": [{"season_number": 1}, {"season_number": 2}],
-            },
-        }
-        mock_get_metadata.return_value = mock_metadata
+        # Pre-create all 3 episode items in DB so max_progress = 3
+        Item.objects.create(
+            media_id="123",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.EPISODE.value,
+            title="Test Episode 2",
+            image="http://example.com/image.jpg",
+            season_number=1,
+            episode_number=2,
+        )
+        Item.objects.create(
+            media_id="123",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.EPISODE.value,
+            title="Test Episode 3",
+            image="http://example.com/image.jpg",
+            season_number=1,
+            episode_number=3,
+        )
 
         Episode.objects.create(
             item=self.episode_item,
@@ -187,12 +316,9 @@ class EpisodeStatusTests(TestCase):
             end_date=timezone.now(),
         )
 
-        ep_item2 = Item.objects.create(
+        ep_item2 = Item.objects.get(
             media_id="123",
-            source=Sources.TMDB.value,
             media_type=MediaTypes.EPISODE.value,
-            title="Test Episode 2",
-            image="http://example.com/image.jpg",
             season_number=1,
             episode_number=2,
         )
@@ -209,15 +335,13 @@ class EpisodeStatusTests(TestCase):
     @patch("app.models.providers.services.get_media_metadata")
     def test_last_season_completes_tv_show(self, mock_get_metadata):
         """Test last season completion also completes TV show."""
-        mock_metadata = {
-            "season/1": {
-                "episodes": [{"episode_number": 1}],
-            },
+        # Only 1 episode in DB -> is_finale = True
+        # Mock needed for _handle_completed_season -> _start_next_available_season
+        mock_get_metadata.return_value = {
             "related": {
-                "seasons": [{"season_number": 1}],  # Only one season
+                "seasons": [{"season_number": 1}],
             },
         }
-        mock_get_metadata.return_value = mock_metadata
 
         Episode.objects.create(
             item=self.episode_item,
@@ -253,10 +377,9 @@ class EpisodeStatusTests(TestCase):
             status=Status.PLANNING.value,
         )
 
-        mock_metadata = {
-            "season/1": {
-                "episodes": [{"episode_number": 1}],
-            },
+        # Only 1 episode in DB for season 1 -> is_finale = True
+        # Mock needed for _start_next_available_season
+        mock_get_metadata.return_value = {
             "related": {
                 "seasons": [
                     {
@@ -270,7 +393,6 @@ class EpisodeStatusTests(TestCase):
                 ],
             },
         }
-        mock_get_metadata.return_value = mock_metadata
 
         Episode.objects.create(
             item=self.episode_item,
@@ -319,10 +441,9 @@ class EpisodeStatusTests(TestCase):
             status=Status.PLANNING.value,
         )
 
+        # Only 1 episode in DB for season 1 -> is_finale = True
+        # Mock needed for _start_next_available_season (checks future air dates)
         mock_get_metadata.return_value = {
-            "season/1": {
-                "episodes": [{"episode_number": 1}],
-            },
             "related": {
                 "seasons": [
                     {
@@ -355,10 +476,9 @@ class EpisodeStatusTests(TestCase):
         mock_get_metadata,
     ):
         """Rewatching a finale should not create duplicate completion toasts."""
+        # Only 1 episode in DB -> is_finale = True for both watches
+        # Mock needed for _start_next_available_season
         mock_get_metadata.return_value = {
-            "season/1": {
-                "episodes": [{"episode_number": 1}],
-            },
             "related": {
                 "seasons": [{"season_number": 1}],
             },

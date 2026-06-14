@@ -1778,15 +1778,13 @@ class Episode(models.Model):
         """Save the episode instance."""
         super().save(*args, **kwargs)
 
-        season_number = self.item.season_number
-        tv_with_seasons_metadata = providers.services.get_media_metadata(
-            "tv_with_seasons",
-            self.item.media_id,
-            self.item.source,
-            [season_number],
+        # Calculate max_progress from local DB instead of calling external API
+        max_progress = (
+            Episode.objects.filter(related_season=self.related_season)
+            .values("item__episode_number")
+            .distinct()
+            .count()
         )
-        season_metadata = tv_with_seasons_metadata[f"season/{season_number}"]
-        max_progress = len(season_metadata["episodes"])
 
         # clear prefetch cache to get the updated episodes
         self.related_season.refresh_from_db()
