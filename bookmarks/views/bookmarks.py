@@ -10,6 +10,7 @@ from django.http import (
 )
 from django.shortcuts import render
 from django.urls import reverse
+from django.utils import timezone
 
 from bookmarks import queries, utils
 from bookmarks.forms import BookmarkForm
@@ -156,8 +157,16 @@ def shared_update(request: HttpRequest):
 
 
 def render_bookmarks_view(request: HttpRequest, context):
-    if context["details"]:
+    details = context["details"]
+    if details:
         context["page_title"] = "Bookmark details - Linkding"
+        # Record that the owner viewed the bookmark. Use update() to set just
+        # this field without triggering url_normalized recalculation and signals
+        # that Bookmark.save() would.
+        if details.bookmark.owner_id == request.user.id:
+            Bookmark.objects.filter(id=details.bookmark.id).update(
+                date_accessed=timezone.now()
+            )
 
     if turbo.is_frame(request, "details-modal"):
         return turbo.frame(request, "bookmarks/details/modal.html", context)

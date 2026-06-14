@@ -715,6 +715,19 @@ class BookmarksApiTestCase(LinkdingApiTestCase, BookmarkFactoryMixin):
             "https://web.archive.org/web/20230811214511/https://example.com/",
         )
 
+    def test_get_bookmark_updates_date_accessed(self):
+        self.authenticate()
+        bookmark = self.setup_bookmark()
+        self.assertIsNone(bookmark.date_accessed)
+
+        before = timezone.now()
+        url = reverse("linkding:bookmark-detail", args=[bookmark.id])
+        self.get(url, expected_status_code=status.HTTP_200_OK)
+
+        bookmark.refresh_from_db()
+        self.assertIsNotNone(bookmark.date_accessed)
+        self.assertGreaterEqual(bookmark.date_accessed, before)
+
     def test_update_bookmark(self):
         self.authenticate()
         bookmark = self.setup_bookmark()

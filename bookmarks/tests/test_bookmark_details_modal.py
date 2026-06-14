@@ -128,6 +128,33 @@ class BookmarkDetailsModalTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin
         self.assertEqual(response.status_code, 200)
         self.assertTrue(self.has_details_modal(response))
 
+    def test_opening_details_updates_date_accessed(self):
+        bookmark = self.setup_bookmark()
+        self.assertIsNone(bookmark.date_accessed)
+
+        before = timezone.now()
+        response = self.client.get(
+            reverse("linkding:bookmarks.index") + f"?details={bookmark.id}"
+        )
+        self.assertEqual(response.status_code, 200)
+
+        bookmark.refresh_from_db()
+        self.assertIsNotNone(bookmark.date_accessed)
+        self.assertGreaterEqual(bookmark.date_accessed, before)
+
+    def test_opening_other_users_shared_details_does_not_update_date_accessed(self):
+        other_user = self.setup_user(enable_sharing=True)
+        bookmark = self.setup_bookmark(shared=True, user=other_user)
+
+        response = self.client.get(
+            reverse("linkding:bookmarks.shared") + f"?details={bookmark.id}"
+        )
+        # sanity check that the shared bookmark's modal is actually shown
+        self.assertTrue(self.has_details_modal(response))
+
+        bookmark.refresh_from_db()
+        self.assertIsNone(bookmark.date_accessed)
+
     def test_displays_title(self):
         # with title
         bookmark = self.setup_bookmark(title="Test title")
