@@ -199,6 +199,12 @@ TRUSTED_MIN_UPLOADS = 10
 TRUSTED_MIN_DOWNLOADS = 10000
 # Number of days an applicant needs to wait before re-applying
 TRUSTED_REAPPLY_COOLDOWN = 90
+# Minimum number of moderator votes (non-abstain) required before auto-decision can trigger
+TRUSTED_AUTO_MIN_VOTES = 5
+# Ratio of accept votes to decisive votes (accept+reject) needed to auto-accept.
+# For example, 0.67 means roughly 2/3 of decisive votes must be ACCEPT.
+# Set to None or a value > 1 to disable auto-accept by vote threshold.
+TRUSTED_AUTO_ACCEPT_THRESHOLD = 0.67
 
 ###########
 ## Cache ##

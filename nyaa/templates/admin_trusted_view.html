@@ -74,6 +74,50 @@
 </div>
 <div class="panel panel-default">
 	<div class="panel-heading">
+		<h3 class="panel-title">Vote Summary</h3>
+	</div>
+	<div class="panel-body">
+		<div class="row">
+			<div class="col-xs-4 col-sm-2 col-md-2 text-center">
+				<h4 class="text-success">{{ app.accept_count }}</h4>
+				<span class="text-muted">Accept</span>
+			</div>
+			<div class="col-xs-4 col-sm-2 col-md-2 text-center">
+				<h4 class="text-danger">{{ app.reject_count }}</h4>
+				<span class="text-muted">Reject</span>
+			</div>
+			<div class="col-xs-4 col-sm-2 col-md-2 text-center">
+				<h4>{{ app.abstain_count }}</h4>
+				<span class="text-muted">Abstain</span>
+			</div>
+			<div class="col-xs-6 col-sm-3 col-md-3 text-center">
+				<h4>{{ app.total_votes }}</h4>
+				<span class="text-muted">Total Votes</span>
+			</div>
+			<div class="col-xs-6 col-sm-3 col-md-3 text-center">
+				{%- set decisive = app.accept_count + app.reject_count -%}
+				{%- if decisive > 0 -%}
+				<h4>{{ '{:.0%}'.format(app.accept_ratio) }}</h4>
+				{%- else -%}
+				<h4 class="text-muted">—</h4>
+				{%- endif -%}
+				<span class="text-muted">Accept Ratio</span>
+			</div>
+		</div>
+		{%- if config.TRUSTED_AUTO_ACCEPT_THRESHOLD is not none and config.TRUSTED_AUTO_ACCEPT_THRESHOLD <= 1 -%}
+		<div class="row" style="margin-top: 8px;">
+			<div class="col-md-12">
+				<p class="text-muted text-center">
+					<small>Auto-accept threshold: {{ '{:.0%}'.format(config.TRUSTED_AUTO_ACCEPT_THRESHOLD) }}
+						of decisive votes (min {{ config.TRUSTED_AUTO_MIN_VOTES | default(5) }} decisive votes required)</small>
+				</p>
+			</div>
+		</div>
+		{%- endif -%}
+	</div>
+</div>
+<div class="panel panel-default">
+	<div class="panel-heading">
 		<h3 class="panel-title">Reviews - {{ app.reviews | length }}</h3>
 	</div>
 	<div class="panel-body">

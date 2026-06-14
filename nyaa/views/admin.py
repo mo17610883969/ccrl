@@ -4,7 +4,7 @@ from ipaddress import ip_address
 import flask
 
 from nyaa import email, forms, models
-from nyaa.extensions import db
+from nyaa.extensions import config, db
 
 app = flask.current_app
 bp = flask.Blueprint('admin', __name__, url_prefix='/admin')
@@ -163,28 +163,80 @@ def view_trusted_application(app_id):
                 app.status = models.TrustedApplicationStatus.ACCEPTED
                 app.submitter.level = models.UserLevelType.TRUSTED
                 flask.flash(flask.Markup('Application has been <b>accepted</b>.'), 'success')
+                decision_text = 'accepted'
             elif decision_form.reject.data:
                 app.status = models.TrustedApplicationStatus.REJECTED
                 flask.flash(flask.Markup('Application has been <b>rejected</b>.'), 'success')
+                decision_text = 'rejected'
+            adminlog = models.AdminLog(
+                log='Trusted application #{} for {} manually {} by superadmin'.format(
+                    app.id, app.submitter.username, decision_text),
+                admin_id=flask.g.user.id)
+            db.session.add(adminlog)
             _send_trusted_decision_email(app.submitter, bool(decision_form.accept.data))
             db.session.commit()
             return flask.redirect(flask.url_for('admin.trusted_application', app_id=app_id))
         elif review_form.comment.data and review_form.validate():
             tr = models.TrustedReview()
             tr.reviewer_id = flask.g.user.id
-            tr.app_id = app_id
+            tr.application = app
             tr.comment = review_form.comment.data
             tr.recommendation = getattr(models.TrustedRecommendation,
                                         review_form.recommendation.data.upper())
             if app.status == models.TrustedApplicationStatus.NEW:
                 app.status = models.TrustedApplicationStatus.REVIEWED
             db.session.add(tr)
+            db.session.flush()  # ensure app.reviews is up to date for tally
+
+            # Check auto-accept threshold
+            if _check_and_auto_accept(app):
+                flask.flash(flask.Markup(
+                    'Review posted. Application has been <b>auto-accepted</b> '
+                    'based on vote threshold.'), 'success')
+            else:
+                flask.flash('Review successfully posted.', 'success')
             db.session.commit()
-            flask.flash('Review successfully posted.', 'success')
             return flask.redirect(flask.url_for('admin.trusted_application', app_id=app_id))
 
     return flask.render_template('admin_trusted_view.html', app=app, review_form=review_form,
                                  decision_form=decision_form)
+
+
+def _check_and_auto_accept(app):
+    '''Check if the vote tally meets the auto-accept threshold.
+    If so, auto-accept the application, record an AdminLog, and send email.
+    Returns True if auto-accepted, False otherwise.'''
+    if app.is_closed:
+        return False
+
+    threshold = config.get('TRUSTED_AUTO_ACCEPT_THRESHOLD')
+    if threshold is None or threshold > 1:
+        return False
+
+    min_votes = config.get('TRUSTED_AUTO_MIN_VOTES', 5)
+    decisive_votes = app.accept_count + app.reject_count
+
+    if decisive_votes < min_votes:
+        return False
+
+    if app.accept_ratio >= threshold:
+        app.closed_time = datetime.utcnow()
+        app.status = models.TrustedApplicationStatus.ACCEPTED
+        app.submitter.level = models.UserLevelType.TRUSTED
+
+        adminlog = models.AdminLog(
+            log='Trusted application #{} for {} auto-accepted by vote threshold '
+                '({}/{}, {:.0%} accept ratio, threshold {:.0%})'.format(
+                    app.id, app.submitter.username,
+                    app.accept_count, decisive_votes,
+                    app.accept_ratio, threshold),
+            admin_id=flask.g.user.id)
+        db.session.add(adminlog)
+
+        _send_trusted_decision_email(app.submitter, True)
+        return True
+
+    return False
 
 
 def _send_trusted_decision_email(user, is_accepted):

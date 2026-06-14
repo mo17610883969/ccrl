@@ -910,6 +910,34 @@ class TrustedApplication(db.Model):
         return self.status == TrustedApplicationStatus.REJECTED
 
     @property
+    def accept_count(self):
+        '''Returns the number of ACCEPT recommendations.'''
+        return sum(1 for r in self.reviews if r.recommendation == TrustedRecommendation.ACCEPT)
+
+    @property
+    def reject_count(self):
+        '''Returns the number of REJECT recommendations.'''
+        return sum(1 for r in self.reviews if r.recommendation == TrustedRecommendation.REJECT)
+
+    @property
+    def abstain_count(self):
+        '''Returns the number of ABSTAIN recommendations.'''
+        return sum(1 for r in self.reviews if r.recommendation == TrustedRecommendation.ABSTAIN)
+
+    @property
+    def total_votes(self):
+        '''Returns the total number of reviews (votes).'''
+        return len(self.reviews)
+
+    @property
+    def accept_ratio(self):
+        '''Returns the ratio of accept votes to total non-abstain votes, or 0 if none.'''
+        decisive = self.accept_count + self.reject_count
+        if decisive == 0:
+            return 0.0
+        return self.accept_count / decisive
+
+    @property
     def created_utc_timestamp(self):
         ''' Returns a UTC POSIX timestamp, as seconds '''
         return (self.created_time - UTC_EPOCH).total_seconds()
