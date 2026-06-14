@@ -143,6 +143,19 @@ ACCOUNT_RECAPTCHA_AGE = 7 * 24 * 3600  # A week
 # (0 disables the limitation)
 PER_IP_ACCOUNT_COOLDOWN = 24 * 3600
 
+# In addition to the cooldown above (which only blocks rapid back-to-back
+# registrations), cap the *total* number of accounts a single IP may register
+# within a rolling time window. Without this an IP could keep registering one
+# account per cooldown window and slowly accumulate a large number of accounts.
+# PER_IP_ACCOUNT_LIMIT is the maximum number of accounts allowed from one IP
+# within the past PER_IP_ACCOUNT_LIMIT_WINDOW seconds.
+# Set either value to 0 to disable this check. Deployments that do not define
+# these keys default to disabled, so existing behaviour is preserved until you
+# opt in. Only accounts created within the window are counted, and accounts
+# registered before IP tracking existed (no registration IP) are never counted.
+PER_IP_ACCOUNT_LIMIT = 10
+PER_IP_ACCOUNT_LIMIT_WINDOW = 30 * 24 * 3600  # 30 days
+
 # Backup original .torrent uploads
 BACKUP_TORRENT_FOLDER = 'torrents'
 
