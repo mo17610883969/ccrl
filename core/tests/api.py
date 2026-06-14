@@ -1,5 +1,6 @@
 import json
 
+from django.test import override_settings
 from django.urls import reverse
 import mock
 from rest_framework import status
@@ -286,3 +287,108 @@ class PinTests(APITestCase):
         uri = reverse("pin-detail", kwargs={"pk": pin.pk})
         self.client.delete(uri)
         self.assertEqual(Pin.objects.count(), 0)
+
+
+class DuplicateURLTests(APITestCase):
+    """Tests for DUPLICATE_URL_POLICY setting in PinSerializer.create."""
+
+    def setUp(self):
+        super(DuplicateURLTests, self).setUp()
+        self.user = create_user("default")
+        self.other_user = create_user("other")
+        self.client.login(username=self.user.username, password='password')
+        self.test_url = 'http://testserver.com/mocked/logo-01.png'
+        self.create_url = reverse("pin-list")
+
+    def tearDown(self):
+        _teardown_models()
+
+    def _create_first_pin(self):
+        """Helper: create the first Pin for self.user with self.test_url."""
+        post_data = {
+            'url': self.test_url,
+            'referer': 'http://testserver.com/',
+            'description': 'First pin',
+        }
+        response = self.client.post(self.create_url, data=post_data, format="json")
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        return response.json()
+
+    @override_settings(DUPLICATE_URL_POLICY="block")
+    @mock.patch('requests.get', mock_requests_get)
+    def test_block_policy_rejects_duplicate_url(self):
+        self._create_first_pin()
+        # Attempt to create a second pin with the same URL
+        post_data = {
+            'url': self.test_url,
+            'referer': 'http://testserver.com/',
+            'description': 'Duplicate pin',
+        }
+        response = self.client.post(self.create_url, data=post_data, format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("url", response.json())
+        # Only one pin should exist
+        self.assertEqual(Pin.objects.filter(submitter=self.user, url=self.test_url).count(), 1)
+
+    @override_settings(DUPLICATE_URL_POLICY="return_existing")
+    @mock.patch('requests.get', mock_requests_get)
+    def test_return_existing_policy_returns_existing_pin(self):
+        first_pin = self._create_first_pin()
+        # Attempt to create a second pin with the same URL
+        post_data = {
+            'url': self.test_url,
+            'referer': 'http://testserver.com/',
+            'description': 'Duplicate pin',
+        }
+        response = self.client.post(self.create_url, data=post_data, format="json")
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        # Should return the existing pin's ID, not create a new one
+        self.assertEqual(response.json()['id'], first_pin['id'])
+        # Still only one pin
+        self.assertEqual(Pin.objects.filter(submitter=self.user, url=self.test_url).count(), 1)
+
+    @override_settings(DUPLICATE_URL_POLICY=None)
+    @mock.patch('requests.get', mock_requests_get)
+    def test_none_policy_allows_duplicate(self):
+        self._create_first_pin()
+        # With policy=None, duplicate should be allowed
+        post_data = {
+            'url': self.test_url,
+            'referer': 'http://testserver.com/',
+            'description': 'Second pin is allowed',
+        }
+        response = self.client.post(self.create_url, data=post_data, format="json")
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(Pin.objects.filter(submitter=self.user, url=self.test_url).count(), 2)
+
+    @override_settings(DUPLICATE_URL_POLICY="block")
+    @mock.patch('requests.get', mock_requests_get)
+    def test_different_user_same_url_is_allowed(self):
+        self._create_first_pin()
+        # Another user pinning the same URL should be allowed
+        self.client.login(username=self.other_user.username, password='password')
+        post_data = {
+            'url': self.test_url,
+            'referer': 'http://testserver.com/',
+            'description': 'Other user pins same URL',
+        }
+        response = self.client.post(self.create_url, data=post_data, format="json")
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(Pin.objects.filter(url=self.test_url).count(), 2)
+
+    @override_settings(DUPLICATE_URL_POLICY="block")
+    def test_image_by_id_does_not_trigger_duplicate_check(self):
+        """Creating a pin via image_by_id (url is empty) should not trigger duplicate check."""
+        image = create_image()
+        post_data = {
+            'image_by_id': image.pk,
+            'referer': 'http://testserver.com/',
+            'description': 'Created via image_by_id',
+        }
+        response1 = self.client.post(self.create_url, data=post_data, format="json")
+        self.assertEqual(response1.status_code, status.HTTP_201_CREATED)
+        # Creating another pin with the same image_by_id should also succeed
+        post_data['description'] = 'Second pin via same image'
+        response2 = self.client.post(self.create_url, data=post_data, format="json")
+        self.assertEqual(response2.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(Pin.objects.filter(submitter=self.user).count(), 2)

@@ -126,6 +126,24 @@ class PinSerializer(serializers.HyperlinkedModelSerializer):
         submitter = self.context['request'].user
         if 'url' in validated_data and validated_data['url']:
             url = validated_data['url']
+            # Check for duplicate URL pinned by the same user
+            policy = getattr(settings, 'DUPLICATE_URL_POLICY', None)
+            if policy:
+                existing_pin = Pin.objects.filter(
+                    submitter=submitter, url=url,
+                ).first()
+                if existing_pin:
+                    if policy == 'block':
+                        raise ValidationError(
+                            detail={
+                                "url": (
+                                    "You have already pinned this URL. "
+                                    "Duplicate pins are not allowed."
+                                ),
+                            },
+                        )
+                    elif policy == 'return_existing':
+                        return existing_pin
             image = Image.objects.create_for_url(
                 url,
                 validated_data.get('referer', url),

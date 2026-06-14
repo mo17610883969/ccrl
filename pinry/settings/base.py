@@ -147,6 +147,14 @@ IS_TEST = False
 # User custom settings
 IMAGE_AUTO_DELETE = True
 
+# Duplicate URL policy: controls behavior when a user tries to create a Pin
+# with a URL that they have already pinned.
+# Options:
+#   None (or False) - No duplicate check; allow creating duplicate pins (default).
+#   "block"         - Reject the request with a 400 error.
+#   "return_existing" - Return the existing Pin data instead of creating a new one.
+DUPLICATE_URL_POLICY = "block"
+
 # Rest Framework
 
 DRF_URL_FIELD_NAME = "resource_link"
