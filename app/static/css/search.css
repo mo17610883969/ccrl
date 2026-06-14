@@ -90,6 +90,37 @@ audio {
     }
 }
 
+@media (max-width: 768px) {
+    .snippet-container {
+        display: -webkit-box;
+        -webkit-line-clamp: 3;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        position: relative;
+    }
+
+    .snippet-container.expanded {
+        display: block;
+        -webkit-line-clamp: unset;
+        overflow: visible;
+    }
+
+    .snippet-toggle {
+        display: inline-block;
+        margin-top: 4px;
+        padding: 2px 8px;
+        font-size: 12px;
+        color: var(--whoogle-result-title, #1967d2);
+        background: var(--whoogle-result-bg, #fff);
+        border: 1px solid var(--whoogle-result-title, #1967d2);
+        border-radius: 3px;
+        cursor: pointer;
+        position: relative;
+        z-index: 10;
+        pointer-events: auto;
+    }
+}
+
 @media (max-width: 801px) {
     details summary {
         margin-bottom: 10px !important

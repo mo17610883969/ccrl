@@ -59,8 +59,38 @@ const checkForTracking = () => {
     }
 };
 
+const setupMobileSnippetToggle = () => {
+    if (window.innerWidth > 768) return;
+
+    // Common snippet classes used by Google / Whoogle
+    const snippetSelector = '.VwiC3b, .s3v9rd .BNeawe, .BNeawe.s3v9rd';
+    const snippetElements = document.querySelectorAll(snippetSelector);
+
+    snippetElements.forEach(el => {
+        el.classList.add('snippet-container');
+
+        const btn = document.createElement('button');
+        btn.className = 'snippet-toggle';
+        btn.textContent = '展开';
+        btn.setAttribute('aria-label', '展开或收起摘要');
+        btn.setAttribute('type', 'button');
+
+        // stopPropagation + preventDefault ensure the parent
+        // result link (which may wrap the snippet) is never activated
+        btn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            e.preventDefault();
+            const isExpanded = el.classList.toggle('expanded');
+            this.textContent = isExpanded ? '收起' : '展开';
+        });
+
+        el.parentNode.insertBefore(btn, el.nextSibling);
+    });
+};
+
 document.addEventListener("DOMContentLoaded", function() {
     checkForTracking();
+    setupMobileSnippetToggle();
 
     // Clear input if reset button tapped
     const searchBar = document.getElementById("search-bar");
