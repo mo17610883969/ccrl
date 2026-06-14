@@ -278,12 +278,76 @@ if app.config['BUNDLE_STATIC']:
         map_path = os.path.join('app/static/build', js_hashed)
         app.config['CACHE_BUSTING_MAP']['bundle.js'] = map_path
 
+# Load custom CSS from file specified by WHOOGLE_CUSTOM_CSS environment variable
+# This allows administrators to inject custom styles for branding or overrides.
+# Security: path traversal is blocked, file size is capped, and only .css files
+# are accepted.  If anything goes wrong the feature is silently skipped.
+CUSTOM_CSS_MAX_SIZE = 1 * 1024 * 1024  # 1 MB hard cap
+
+def _load_custom_css():
+    """Read custom CSS from the path in WHOOGLE_CUSTOM_CSS (if set).
+
+    Returns the CSS content as a string, or an empty string when the variable
+    is unset, the file is missing / unreadable, or any safety check fails.
+    """
+    css_path = os.getenv('WHOOGLE_CUSTOM_CSS', '').strip()
+    if not css_path:
+        return ''
+
+    # Resolve to absolute, canonical path – eliminates symlinks and ".."
+    resolved = os.path.realpath(css_path)
+
+    # Reject paths that still contain parent-directory references after
+    # resolution (defence-in-depth; realpath should already have removed them).
+    if '..' in resolved.split(os.sep):
+        print(
+            "Warning: WHOOGLE_CUSTOM_CSS path contains '..' – skipping.",
+            file=sys.stderr,
+        )
+        return ''
+
+    # Only allow files with a .css extension
+    if not resolved.lower().endswith('.css'):
+        print(
+            "Warning: WHOOGLE_CUSTOM_CSS must point to a .css file – skipping.",
+            file=sys.stderr,
+        )
+        return ''
+
+    if not os.path.isfile(resolved):
+        # File does not exist – silently skip (documented behaviour)
+        return ''
+
+    try:
+        file_size = os.path.getsize(resolved)
+        if file_size > CUSTOM_CSS_MAX_SIZE:
+            print(
+                f"Warning: Custom CSS file too large ({file_size} bytes, "
+                f"limit {CUSTOM_CSS_MAX_SIZE}) – skipping.",
+                file=sys.stderr,
+            )
+            return ''
+
+        with open(resolved, 'r', encoding='utf-8') as f:
+            css_content = f.read()
+        return css_content
+    except (PermissionError, IOError, OSError) as e:
+        print(
+            f"Warning: Could not read custom CSS file: {e} – skipping.",
+            file=sys.stderr,
+        )
+        return ''
+
+app.config['CUSTOM_CSS'] = _load_custom_css()
+
 # Templating functions
 app.jinja_env.globals.update(clean_query=clean_query)
 app.jinja_env.globals.update(
     cb_url=lambda f: app.config['CACHE_BUSTING_MAP'][f.lower()])
 app.jinja_env.globals.update(
     bundle_static=lambda: app.config.get('BUNDLE_STATIC', False))
+app.jinja_env.globals.update(
+    custom_css=app.config.get('CUSTOM_CSS', ''))
 
 # Attempt to acquire tor identity, to determine if Tor config is available
 send_tor_signal(Signal.HEARTBEAT)
