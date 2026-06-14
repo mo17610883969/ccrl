@@ -260,6 +260,10 @@ def media_search(request):
         data["results"] = helpers.enrich_items_with_user_data(
             request, data["results"], "search"
         )
+        # Mark results whose titles match items already in the user's library
+        data["results"] = helpers.mark_in_library_duplicates(
+            request.user, data["results"]
+        )
 
     context = {
         "data": data,

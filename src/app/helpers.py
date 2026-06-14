@@ -1,3 +1,4 @@
+import re
 from datetime import date, datetime
 from urllib.parse import parse_qsl, urlencode, urljoin, urlparse
 
@@ -248,3 +249,57 @@ def _should_skip_completed_recommendation(user, section_name, media_item):
         and media_item is not None
         and media_item.status == Status.COMPLETED.value
     )
+
+
+def _normalize_title(title):
+    """Normalize a title for comparison.
+
+    Lowercases the string and strips all non-alphanumeric characters so that
+    e.g. "The Witcher 3: Wild Hunt" and "the witcher 3 wild hunt" compare equal.
+    Unicode letters (e.g. accented characters) are preserved.
+    """
+    if not title:
+        return ""
+    return re.sub(r"[\W_]+", "", title.lower())
+
+
+def mark_in_library_duplicates(user, results):
+    """Mark search results whose titles match an item already in the user's library.
+
+    Performs a single batch query to fetch all (id, title) pairs for Items the
+    user tracks through *any* concrete media type, then compares normalized
+    titles in Python.  Each result dict gets an ``in_library`` boolean key so
+    the template can render a badge.
+    """
+    if not results:
+        return results
+
+    # Media (the base model) is abstract, so each concrete subclass has its
+    # own reverse relation from Item.  Build a single OR query across all of
+    # them to find every Item the user owns — one DB hit.
+    user_media_q = (
+        Q(tv__user=user)
+        | Q(season__user=user)
+        | Q(movie__user=user)
+        | Q(anime__user=user)
+        | Q(manga__user=user)
+        | Q(game__user=user)
+        | Q(book__user=user)
+        | Q(comic__user=user)
+        | Q(boardgame__user=user)
+    )
+
+    library_titles = set()
+    for _, title in Item.objects.filter(user_media_q).distinct().values_list(
+        "id", "title"
+    ):
+        normalized = _normalize_title(title)
+        if normalized:
+            library_titles.add(normalized)
+
+    # Mark each search result
+    for result in results:
+        normalized_result = _normalize_title(result.get("title", ""))
+        result["in_library"] = normalized_result in library_titles
+
+    return results

@@ -55,6 +55,14 @@
       {% endif %}
     {% endwith %}
 
+    {% if in_library and not media %}
+      <div class="absolute top-2 right-2 bg-indigo-900/90 text-indigo-300 text-xs px-2 py-1 rounded-md flex items-center shadow-md"
+           title="A similar title already exists in your library">
+        {% include "app/icons/circle-check.svg" with classes="w-4 h-4 mr-1" %}
+        <span>In Library</span>
+      </div>
+    {% endif %}
+
     {% if media.progress and media_type != MediaTypes.MOVIE.value %}
       <div class="absolute bottom-2 left-2 bg-gray-900/90 text-white text-xs px-2 py-1 rounded-md flex items-center shadow-md">
         <span class="text-sm text-white">
