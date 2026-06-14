@@ -32,6 +32,7 @@
             {{ config.style }}
         </style>
     {% endif %}
+    {% if custom_css() %}<style>{{ custom_css() | safe }}</style>{% endif %}
     <title>{{ clean_query(query) }} - Whoogle Search</title>
 </head>
 <body>

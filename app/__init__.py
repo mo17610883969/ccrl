@@ -278,12 +278,48 @@ if app.config['BUNDLE_STATIC']:
         map_path = os.path.join('app/static/build', js_hashed)
         app.config['CACHE_BUSTING_MAP']['bundle.js'] = map_path
 
+# Admin-injected custom CSS (server-wide branding / style overrides).
+# Reads the CSS file pointed to by WHOOGLE_CUSTOM_CSS once at startup, caches
+# its contents in app.config['CUSTOM_CSS'], and exposes them to templates via
+# the custom_css() Jinja global. Any problem (unset/missing/unreadable/oversized
+# file) results in an empty string so normal functionality is never affected.
+# Cap the amount we read into memory to avoid loading an enormous or special
+# file (e.g. a directory or /dev/zero) referenced by misconfiguration.
+MAX_CUSTOM_CSS_SIZE = 1024 * 1024  # 1 MB
+
+
+def load_custom_css() -> str:
+    raw_path = os.getenv('WHOOGLE_CUSTOM_CSS', '').strip()
+    if not raw_path:
+        return ''
+    try:
+        # Resolve symlinks and any '..' segments to a concrete absolute path
+        # before performing checks, to avoid surprises from path traversal.
+        css_path = os.path.realpath(raw_path)
+        # Only read regular files; rejects directories, devices, FIFOs, etc.
+        if not os.path.isfile(css_path):
+            return ''
+        # Guard against oversized/special files before opening them.
+        if os.path.getsize(css_path) > MAX_CUSTOM_CSS_SIZE:
+            return ''
+        with open(css_path, 'r', encoding='utf-8') as f:
+            return f.read(MAX_CUSTOM_CSS_SIZE)
+    except (OSError, ValueError):
+        # Missing, unreadable, non-UTF-8, or otherwise invalid file: skip
+        # silently rather than breaking page rendering.
+        return ''
+
+
+app.config['CUSTOM_CSS'] = load_custom_css()
+
 # Templating functions
 app.jinja_env.globals.update(clean_query=clean_query)
 app.jinja_env.globals.update(
     cb_url=lambda f: app.config['CACHE_BUSTING_MAP'][f.lower()])
 app.jinja_env.globals.update(
     bundle_static=lambda: app.config.get('BUNDLE_STATIC', False))
+app.jinja_env.globals.update(
+    custom_css=lambda: app.config.get('CUSTOM_CSS', ''))
 
 # Attempt to acquire tor identity, to determine if Tor config is available
 send_tor_signal(Signal.HEARTBEAT)

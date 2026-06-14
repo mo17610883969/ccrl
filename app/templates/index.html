@@ -64,6 +64,7 @@
         </style>
     </noscript>
     <style>{{ config.style }}</style>
+    {% if custom_css() %}<style>{{ custom_css() | safe }}</style>{% endif %}
     <title>Whoogle Search</title>
 </head>
 <body id="main">
