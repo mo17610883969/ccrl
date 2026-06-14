@@ -99,6 +99,29 @@ def _validate_torrent_filenames(torrent):
     return True
 
 
+def _humanize_filesize(num_bytes):
+    ''' Formats a byte count into a short human-readable string (e.g. "4.0 GiB") '''
+    size = float(num_bytes)
+    for unit in ('B', 'KiB', 'MiB', 'GiB'):
+        if size < 1024.0:
+            return '%.1f %s' % (size, unit)
+        size /= 1024.0
+    return '%.1f %s' % (size, 'TiB')
+
+
+def _uploader_size_limit_key(user):
+    ''' Maps a torrent's uploader to its MAXIMUM_TORRENT_SIZE config key '''
+    if user is None:
+        return 'anonymous'
+    if user.is_superadmin:
+        return 'superadmin'
+    if user.is_moderator:
+        return 'moderator'
+    if user.is_trusted:
+        return 'trusted'
+    return 'regular'
+
+
 def validate_torrent_post_upload(torrent, upload_form=None):
     ''' Validates a Torrent instance before it's saved to the database.
         Enforcing user-and-such-based validations is more flexible here vs WTForm context '''
@@ -110,6 +133,14 @@ def validate_torrent_post_upload(torrent, upload_form=None):
     minimum_anonymous_torrent_size = app.config['MINIMUM_ANONYMOUS_TORRENT_SIZE']
     if torrent.user is None and torrent.filesize < minimum_anonymous_torrent_size:
         errors['torrent_file'].append('Torrent too small for an anonymous uploader')
+
+    # Enforce maximum size based on the uploader's user level
+    maximum_torrent_sizes = app.config.get('MAXIMUM_TORRENT_SIZE', {})
+    maximum_torrent_size = maximum_torrent_sizes.get(_uploader_size_limit_key(torrent.user), 0)
+    if maximum_torrent_size and torrent.filesize > maximum_torrent_size:
+        errors['torrent_file'].append(
+            'Torrent too large (maximum allowed size is %s)'
+            % _humanize_filesize(maximum_torrent_size))
 
     if not _validate_torrent_filenames(torrent):
         errors['torrent_file'].append('Torrent has forbidden characters in filenames')

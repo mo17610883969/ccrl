@@ -135,6 +135,18 @@ UPLOAD_TIMEOUT = 15 * 60
 # Set to 0 to disable
 MINIMUM_ANONYMOUS_TORRENT_SIZE = 1 * 1024 * 1024
 
+# Maximum total size (bytes) a torrent may have, depending on the uploader's
+# user level. Set a level's value to 0 to disable the limit for that level.
+# Recognized keys: 'anonymous' (no account), 'regular', 'trusted',
+# 'moderator' and 'superadmin'. Missing keys are treated as 0 (no limit).
+MAXIMUM_TORRENT_SIZE = {
+    'anonymous': 0,
+    'regular': 0,
+    'trusted': 0,
+    'moderator': 0,
+    'superadmin': 0,
+}
+
 # Minimum age for an account not to be served a captcha (seconds)
 # Relies on USE_RECAPTCHA. Set to 0 to disable.
 ACCOUNT_RECAPTCHA_AGE = 7 * 24 * 3600  # A week
