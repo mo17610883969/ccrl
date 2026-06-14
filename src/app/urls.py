@@ -85,6 +85,11 @@ urlpatterns = [
         views.search_parent_season,
         name="search_parent_season",
     ),
+    path(
+        "search/tracked",
+        views.search_tracked_items,
+        name="search_tracked",
+    ),
     path("statistics", views.statistics, name="statistics"),
     path("serviceworker.js", views.service_worker, name="service_worker"),
 ]

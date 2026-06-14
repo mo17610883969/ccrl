@@ -2,6 +2,7 @@
 
 from django.conf import settings
 
+from app import config
 from app.models import MediaTypes, Sources, Status, UserMessage
 
 
@@ -21,6 +22,7 @@ def media_enums(request):  # noqa: ARG001
         "MediaTypes": MediaTypes,
         "Sources": Sources,
         "Status": Status,
+        "MEDIA_TYPE_CONFIG": config.MEDIA_TYPE_CONFIG,
     }
 
 

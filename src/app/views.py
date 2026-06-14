@@ -8,7 +8,7 @@ from django.contrib.auth.decorators import login_not_required
 from django.core.cache import cache
 from django.core.paginator import Paginator
 from django.db import IntegrityError
-from django.db.models import prefetch_related_objects
+from django.db.models import Q, prefetch_related_objects
 from django.http import Http404, HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -974,6 +974,69 @@ def statistics(request):
     }
 
     return render(request, "app/statistics.html", context)
+
+
+@require_GET
+def search_tracked_items(request):
+    """Search tracked items for the current user by title.
+
+    Returns JSON results grouped by media type, scoped to the
+    authenticated user's own tracked entries only.
+    """
+    query = request.GET.get("q", "").strip()
+
+    if len(query) < 2:
+        return JsonResponse({"results": []})
+
+    # Build Q filter: item must be linked to at least one of the user's
+    # media entries. Exclude season/episode (sub-items of TV shows).
+    user_filter = Q(tv_set__user=request.user)
+    for media_type in MediaTypes.values:
+        if media_type in (MediaTypes.SEASON.value, MediaTypes.EPISODE.value):
+            continue
+        if media_type == MediaTypes.TV.value:
+            continue  # already included above
+        user_filter |= Q(**{f"{media_type}_set__user": request.user})
+
+    items = (
+        Item.objects.filter(user_filter, title__icontains=query)
+        .distinct()
+        .select_related()[:10]
+    )
+
+    results = []
+    for item in items:
+        if item.media_type in (MediaTypes.SEASON.value, MediaTypes.EPISODE.value):
+            url = reverse(
+                "season_details",
+                kwargs={
+                    "source": item.source,
+                    "media_id": item.media_id,
+                    "title": app_tags.slug(item.title),
+                    "season_number": item.season_number,
+                },
+            )
+        else:
+            url = reverse(
+                "media_details",
+                kwargs={
+                    "source": item.source,
+                    "media_type": item.media_type,
+                    "media_id": item.media_id,
+                    "title": app_tags.slug(item.title),
+                },
+            )
+        results.append(
+            {
+                "media_type": item.media_type,
+                "title": item.title,
+                "url": url,
+                "icon_svg": config.get_svg_icon(item.media_type),
+                "icon_color": config.get_text_color(item.media_type),
+            }
+        )
+
+    return JsonResponse({"results": results})
 
 
 @require_GET

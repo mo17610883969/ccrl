@@ -70,6 +70,59 @@
           <div class="h-16 border-b border-[#2c3136] flex items-center px-6">
             <h1 class="text-2xl font-semibold text-gray-100">Yamtrack</h1>
           </div>
+
+          {# Library quick search #}
+          <div class="px-4 pt-4 pb-2"
+               x-data="librarySearch()"
+               @click.away="open = false">
+            <div class="relative">
+              <input type="text"
+                     x-model="query"
+                     @input.debounce.300ms="search()"
+                     @focus="if (query.length >= 2) open = true"
+                     placeholder="Search your library..."
+                     class="w-full py-2 pl-9 pr-3 text-sm text-gray-300 bg-[#272c31] rounded-md focus:outline-none focus:ring-2 focus:ring-[#4a9eff] focus:ring-inset placeholder-gray-500">
+              <div class="absolute left-2.5 top-1/2 transform -translate-y-1/2 text-gray-500 pointer-events-none">
+                {% include "app/icons/magnifying-glass.svg" with classes="w-4 h-4" %}
+
+              </div>
+            </div>
+            <div x-cloak
+                 x-show="open"
+                 class="relative">
+              <div class="absolute z-20 top-1 left-0 right-0 max-h-72 overflow-y-auto bg-[#2a2e33] rounded-md shadow-lg border border-[#3a3f44] mt-1">
+                <template x-if="loading">
+                  <div class="p-3 text-xs text-gray-500">Searching...</div>
+                </template>
+                <template x-if="!loading && results.length === 0 && query.length >= 2">
+                  <div class="p-3 text-xs text-gray-500">No results found.</div>
+                </template>
+                <template x-for="(group, idx) in groupedResults" :key="idx">
+                  <div>
+                    <div class="px-3 py-1.5 text-[11px] font-semibold text-gray-500 uppercase tracking-wider bg-[#23272b] sticky top-0 flex items-center gap-1.5">
+                      <svg xmlns="http://www.w3.org/2000/svg"
+                           width="14"
+                           height="14"
+                           viewBox="0 0 24 24"
+                           fill="none"
+                           stroke="currentColor"
+                           stroke-width="2"
+                           stroke-linecap="round"
+                           stroke-linejoin="round"
+                           x-html="group.iconPath"></svg>
+                      <span x-text="group.label"></span>
+                    </div>
+                    <template x-for="item in group.items" :key="item.url">
+                      <a :href="item.url"
+                         class="block px-3 py-2 text-sm text-gray-300 hover:bg-[#343a40] hover:text-white transition-colors duration-150"
+                         x-text="item.title"></a>
+                    </template>
+                  </div>
+                </template>
+              </div>
+            </div>
+          </div>
+
           <nav class="p-4 flex-1 overflow-y-auto">
             {% block sidebar_own_media %}
               <ul class="space-y-1 mb-6">
@@ -331,5 +384,62 @@
 
     <script src="{% static 'js/mediaStatusDateHandler.js' %}{% get_static_file_mtime 'js/mediaStatusDateHandler.js' %}"></script>
     <script src="{% static 'js/searchShortcut.js' %}{% get_static_file_mtime 'js/searchShortcut.js' %}"></script>
+
+    <script>
+      const MEDIA_TYPE_ICONS = {
+        {% for mt, cfg in MEDIA_TYPE_CONFIG.items %}
+        "{{ mt }}": {
+          path: `{{ cfg.svg_icon|safe }}`,
+          color: "{{ cfg.text_color }}",
+          label: "{{ mt|media_type_readable_plural }}"
+        },
+        {% endfor %}
+      };
+
+      function librarySearch() {
+        return {
+          query: '',
+          results: [],
+          open: false,
+          loading: false,
+          search() {
+            const q = this.query.trim();
+            if (q.length < 2) {
+              this.results = [];
+              this.open = false;
+              return;
+            }
+            this.loading = true;
+            this.open = true;
+            fetch(`{% url 'search_tracked' %}?q=${encodeURIComponent(q)}`)
+              .then(r => r.json())
+              .then(data => {
+                this.results = data.results;
+                this.loading = false;
+              })
+              .catch(() => {
+                this.results = [];
+                this.loading = false;
+              });
+          },
+          get groupedResults() {
+            const groups = {};
+            for (const item of this.results) {
+              if (!groups[item.media_type]) {
+                const typeInfo = MEDIA_TYPE_ICONS[item.media_type] || {};
+                groups[item.media_type] = {
+                  label: typeInfo.label || item.media_type,
+                  iconPath: typeInfo.path || '',
+                  color: typeInfo.color || '',
+                  items: [],
+                };
+              }
+              groups[item.media_type].items.push(item);
+            }
+            return Object.values(groups);
+          },
+        };
+      }
+    </script>
   </body>
 </html>
