@@ -1,5 +1,6 @@
 import json
 
+from django.test import override_settings
 from django.urls import reverse
 import mock
 from rest_framework import status
@@ -286,3 +287,83 @@ class PinTests(APITestCase):
         uri = reverse("pin-detail", kwargs={"pk": pin.pk})
         self.client.delete(uri)
         self.assertEqual(Pin.objects.count(), 0)
+
+
+class PinDuplicateURLTests(APITestCase):
+    def setUp(self):
+        super(PinDuplicateURLTests, self).setUp()
+        self.user = create_user("default")
+        self.other_user = create_user("other")
+        self.client.login(username=self.user.username, password='password')
+
+    def tearDown(self):
+        _teardown_models()
+
+    def _post_url_pin(self, url):
+        return self.client.post(
+            reverse("pin-list"),
+            data={'url': url, 'referer': 'http://testserver.com/'},
+            format="json",
+        )
+
+    @override_settings(DUPLICATE_URL_POLICY="reject")
+    @mock.patch('requests.get', mock_requests_get)
+    def test_should_reject_duplicate_url_for_same_user(self):
+        url = 'http://testserver.com/mocked/dup-01.png'
+        first = self._post_url_pin(url)
+        self.assertEqual(first.status_code, status.HTTP_201_CREATED, first.json())
+
+        second = self._post_url_pin(url)
+        self.assertEqual(
+            second.status_code, status.HTTP_400_BAD_REQUEST, second.json()
+        )
+        self.assertIn("url", second.json())
+        self.assertEqual(Pin.objects.filter(url=url).count(), 1)
+
+    @override_settings(DUPLICATE_URL_POLICY="return_existing")
+    @mock.patch('requests.get', mock_requests_get)
+    def test_should_return_existing_pin_for_duplicate_url(self):
+        url = 'http://testserver.com/mocked/dup-02.png'
+        first = self._post_url_pin(url)
+        self.assertEqual(first.status_code, status.HTTP_201_CREATED, first.json())
+        first_id = first.json()['id']
+
+        second = self._post_url_pin(url)
+        self.assertEqual(
+            second.status_code, status.HTTP_201_CREATED, second.json()
+        )
+        self.assertEqual(second.json()['id'], first_id, second.json())
+        self.assertEqual(Pin.objects.filter(url=url).count(), 1)
+
+    @override_settings(DUPLICATE_URL_POLICY="reject")
+    @mock.patch('requests.get', mock_requests_get)
+    def test_should_allow_same_url_for_different_users(self):
+        url = 'http://testserver.com/mocked/dup-03.png'
+        first = self._post_url_pin(url)
+        self.assertEqual(first.status_code, status.HTTP_201_CREATED, first.json())
+
+        self.client.logout()
+        self.client.login(username=self.other_user.username, password='password')
+        second = self._post_url_pin(url)
+        self.assertEqual(
+            second.status_code, status.HTTP_201_CREATED, second.json()
+        )
+        self.assertEqual(Pin.objects.filter(url=url).count(), 2)
+
+    @override_settings(DUPLICATE_URL_POLICY="reject")
+    def test_should_not_check_duplicate_when_created_by_image_id(self):
+        image = create_image()
+        create_pin(self.user, image=image, tags=[])
+        post_data = {
+            'referer': 'http://testserver.com/',
+            'image_by_id': image.pk,
+            'description': 'second pin reusing the same image',
+            'tags': [],
+        }
+        response = self.client.post(
+            reverse("pin-list"), data=post_data, format="json"
+        )
+        self.assertEqual(
+            response.status_code, status.HTTP_201_CREATED, response.json()
+        )
+        self.assertEqual(Pin.objects.count(), 2)

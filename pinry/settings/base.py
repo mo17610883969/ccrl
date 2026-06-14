@@ -147,6 +147,12 @@ IS_TEST = False
 # User custom settings
 IMAGE_AUTO_DELETE = True
 
+# Policy for handling a pin whose URL the same user has already pinned.
+# Only applies to URL-based pins; pins created via image_by_id are not checked.
+#   "reject":          refuse creation and return a validation error.
+#   "return_existing": return the user's existing pin instead of creating one.
+DUPLICATE_URL_POLICY = "reject"
+
 # Rest Framework
 
 DRF_URL_FIELD_NAME = "resource_link"

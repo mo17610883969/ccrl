@@ -11,6 +11,11 @@ from users.serializers import UserSerializer
 from users.models import User
 
 
+# Values accepted by the DUPLICATE_URL_POLICY setting.
+DUPLICATE_URL_REJECT = "reject"
+DUPLICATE_URL_RETURN_EXISTING = "return_existing"
+
+
 def filter_private_pin(request, query):
     if request.user.is_authenticated:
         query = query.exclude(~Q(submitter=request.user), private=True)
@@ -126,6 +131,20 @@ class PinSerializer(serializers.HyperlinkedModelSerializer):
         submitter = self.context['request'].user
         if 'url' in validated_data and validated_data['url']:
             url = validated_data['url']
+            existing_pin = Pin.objects.filter(
+                submitter=submitter, url=url
+            ).first()
+            if existing_pin is not None:
+                policy = getattr(
+                    settings, 'DUPLICATE_URL_POLICY', DUPLICATE_URL_REJECT
+                )
+                if policy == DUPLICATE_URL_RETURN_EXISTING:
+                    return existing_pin
+                raise ValidationError(
+                    detail={
+                        "url": "You have already created a pin with this URL."
+                    },
+                )
             image = Image.objects.create_for_url(
                 url,
                 validated_data.get('referer', url),
