@@ -123,6 +123,21 @@ class DefaultSettings:
         return ProductSelectSerializer
 
     @property
+    def SHOP_FALLBACK_PRODUCT_IMAGE(self):
+        """
+        The static path to an image used as a fallback when a product has no image of its own,
+        for instance ``'shop/img/fallback-product.svg'``.
+
+        This value is injected into the template context of
+        :meth:`shop.serializers.bases.ProductSerializer.render_html` as ``FALLBACK_PRODUCT_IMAGE``,
+        so that product summary templates can render a placeholder, typically using
+        ``{% if not product.image and FALLBACK_PRODUCT_IMAGE %}``.
+
+        Defaults to ``None``, meaning no fallback image is provided.
+        """
+        return self._setting('SHOP_FALLBACK_PRODUCT_IMAGE', None)
+
+    @property
     def SHOP_MAX_PURCHASE_QUANTITY(self):
         """
         The default maximum number of items a customer can add to his cart per product type.
