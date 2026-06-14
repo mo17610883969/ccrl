@@ -37,4 +37,7 @@ class DjangoBlogFeed(Feed):
         return item.get_absolute_url()
 
     def item_guid(self, item):
-        return
+        return item.get_absolute_url()
+
+    def item_guid_is_permalink(self, item):
+        return True
