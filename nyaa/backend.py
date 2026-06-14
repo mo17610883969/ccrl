@@ -99,6 +99,22 @@ def _validate_torrent_filenames(torrent):
     return True
 
 
+def _get_max_torrent_size(user):
+    ''' Returns the maximum allowed torrent file size (bytes) for the given user.
+        Returns 0 if there is no limit.
+        Looks up MAX_TORRENT_SIZE_PER_LEVEL in app config; falls back to no limit
+        if the config key is missing (backward compatibility). '''
+    # Default: no limits for anyone (preserves old behavior when config key is absent)
+    default_limits = {'anonymous': 0, 0: 0, 1: 0, 2: 0, 3: 0}
+    limits = app.config.get('MAX_TORRENT_SIZE_PER_LEVEL', default_limits)
+
+    if user is None:
+        return limits.get('anonymous', 0)
+    else:
+        # Use the user's level (int value of UserLevelType) as key
+        return limits.get(int(user.level), 0)
+
+
 def validate_torrent_post_upload(torrent, upload_form=None):
     ''' Validates a Torrent instance before it's saved to the database.
         Enforcing user-and-such-based validations is more flexible here vs WTForm context '''
@@ -106,10 +122,26 @@ def validate_torrent_post_upload(torrent, upload_form=None):
         'torrent_file': []
     }
 
-    # Encorce minimum size for userless uploads
+    # Enforce minimum size for userless uploads
     minimum_anonymous_torrent_size = app.config['MINIMUM_ANONYMOUS_TORRENT_SIZE']
     if torrent.user is None and torrent.filesize < minimum_anonymous_torrent_size:
         errors['torrent_file'].append('Torrent too small for an anonymous uploader')
+
+    # Enforce per-level maximum file size
+    max_size = _get_max_torrent_size(torrent.user)
+    if max_size > 0 and torrent.filesize > max_size:
+        max_gib = max_size / (1024 ** 3)
+        if torrent.user is None:
+            level_label = 'Anonymous uploaders'
+        else:
+            level_label = 'Your user level ({})'.format(
+                models.UserLevelType(torrent.user.level).name.lower().capitalize()
+            )
+        errors['torrent_file'].append(
+            'Torrent file is too large ({:.2f} GiB). {} may upload at most {:.2f} GiB.'.format(
+                torrent.filesize / (1024 ** 3), level_label, max_gib
+            )
+        )
 
     if not _validate_torrent_filenames(torrent):
         errors['torrent_file'].append('Torrent has forbidden characters in filenames')

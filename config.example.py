@@ -135,6 +135,20 @@ UPLOAD_TIMEOUT = 15 * 60
 # Set to 0 to disable
 MINIMUM_ANONYMOUS_TORRENT_SIZE = 1 * 1024 * 1024
 
+# Maximum torrent file size (bytes) per user level.
+# Keys correspond to UserLevelType values:
+#   0 = Regular, 1 = Trusted, 2 = Moderator, 3 = Superadmin
+# 'anonymous' sets the limit for uploads without an account.
+# Set a value to 0 to allow unlimited size for that level.
+# Levels not listed here will fall back to the default in the validation code.
+MAX_TORRENT_SIZE_PER_LEVEL = {
+    'anonymous': 0,               # Anonymous: 0 = no limit (keep MINIMUM_ANONYMOUS_TORRENT_SIZE for minimum)
+    0: 10 * 1024 * 1024 * 1024,   # Regular:  10 GiB
+    1: 20 * 1024 * 1024 * 1024,   # Trusted:  20 GiB
+    2: 0,                          # Moderator: no limit
+    3: 0,                          # Superadmin: no limit
+}
+
 # Minimum age for an account not to be served a captcha (seconds)
 # Relies on USE_RECAPTCHA. Set to 0 to disable.
 ACCOUNT_RECAPTCHA_AGE = 7 * 24 * 3600  # A week
