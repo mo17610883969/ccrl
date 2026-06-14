@@ -382,7 +382,7 @@ def create_charge_for_balance_organization(organization,
         return nb_charges
 
     automatic_billing_at = datetime_or_now(organization.billing_start)
-    nb_days = relativedelta(automatic_billing_at, until).days
+    nb_days = relativedelta(until, automatic_billing_at).days
     if nb_days < 0 or nb_days > settings.MAX_RENEWAL_ATTEMPTS:
         LOGGER.info('SKIP   %s (automated billing date (%s)'\
             ' not within %d days prior to %s - %d days)', organization,
