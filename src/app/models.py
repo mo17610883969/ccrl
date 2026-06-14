@@ -1779,17 +1779,18 @@ class Episode(models.Model):
         super().save(*args, **kwargs)
 
         season_number = self.item.season_number
-        tv_with_seasons_metadata = providers.services.get_media_metadata(
-            "tv_with_seasons",
-            self.item.media_id,
-            self.item.source,
-            [season_number],
-        )
-        season_metadata = tv_with_seasons_metadata[f"season/{season_number}"]
-        max_progress = len(season_metadata["episodes"])
 
         # clear prefetch cache to get the updated episodes
         self.related_season.refresh_from_db()
+
+        # Derive the season length from the episodes tracked locally instead of
+        # querying the metadata provider. Saving an episode must never depend on
+        # an external API (e.g. TMDB) being reachable.
+        max_progress = (
+            self.related_season.episodes.values("item__episode_number")
+            .distinct()
+            .count()
+        )
 
         is_finale = self.item.episode_number == max_progress
         season_just_completed = False

@@ -114,24 +114,35 @@ class EpisodeStatusTests(TestCase):
             episode_number=1,
         )
 
-    @patch("app.models.providers.services.get_media_metadata")
-    def test_first_episode_sets_season_in_progress(self, mock_get_metadata):
-        """Test first episode sets season to IN_PROGRESS."""
-        mock_metadata = {
-            "season/1": {
-                "episodes": [{"episode_number": 1}, {"episode_number": 2}],
-            },
-            "related": {
-                "seasons": [{"season_number": 1}],
-            },
-        }
-        mock_get_metadata.return_value = mock_metadata
-
-        Episode.objects.create(
-            item=self.episode_item,
-            related_season=self.season,
-            end_date=timezone.now(),
+    def test_first_episode_sets_season_in_progress(self):
+        """A non-final episode moves the season to IN_PROGRESS without TMDB."""
+        # The season already tracks a second episode locally, so episode 1 is
+        # not the finale. max_progress is derived from these local rows, so the
+        # metadata provider must never be queried for a non-final episode.
+        ep_item2 = Item.objects.create(
+            media_id="123",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.EPISODE.value,
+            title="Test Episode 2",
+            image="http://example.com/image.jpg",
+            season_number=1,
+            episode_number=2,
         )
+        Episode.save_base(
+            Episode(
+                item=ep_item2,
+                related_season=self.season,
+                end_date=timezone.now(),
+            ),
+        )
+
+        with patch("app.models.providers.services.get_media_metadata") as mock_meta:
+            Episode.objects.create(
+                item=self.episode_item,
+                related_season=self.season,
+                end_date=timezone.now(),
+            )
+            mock_meta.assert_not_called()
 
         self.season.refresh_from_db()
         self.assertEqual(self.season.status, Status.IN_PROGRESS.value)
@@ -164,28 +175,34 @@ class EpisodeStatusTests(TestCase):
         self.tv.refresh_from_db()
         self.assertEqual(self.tv.status, Status.COMPLETED.value)
 
-    @patch("app.models.providers.services.get_media_metadata")
-    def test_middle_episode_does_not_change_status(self, mock_get_metadata):
-        """Test middle episode doesn't change season/TV status."""
-        mock_metadata = {
-            "season/1": {
-                "episodes": [
-                    {"episode_number": 1},
-                    {"episode_number": 2},
-                    {"episode_number": 3},
-                ],
-            },
-            "related": {
-                "seasons": [{"season_number": 1}, {"season_number": 2}],
-            },
-        }
-        mock_get_metadata.return_value = mock_metadata
+    def test_middle_episode_does_not_change_status(self):
+        """A genuine middle episode leaves already-in-progress statuses alone."""
+        # Season tracks four episodes locally (max_progress == 4), so episode 2
+        # is a middle episode rather than the finale.
+        for episode_number in (1, 3, 4):
+            item = Item.objects.create(
+                media_id="123",
+                source=Sources.TMDB.value,
+                media_type=MediaTypes.EPISODE.value,
+                title=f"Test Episode {episode_number}",
+                image="http://example.com/image.jpg",
+                season_number=1,
+                episode_number=episode_number,
+            )
+            Episode.save_base(
+                Episode(
+                    item=item,
+                    related_season=self.season,
+                    end_date=timezone.now(),
+                ),
+            )
 
-        Episode.objects.create(
-            item=self.episode_item,
-            related_season=self.season,
-            end_date=timezone.now(),
-        )
+        # Both parents are already IN_PROGRESS, so a middle episode must not
+        # write any status updates.
+        self.season.status = Status.IN_PROGRESS.value
+        Season.save_base(self.season)
+        self.tv.status = Status.IN_PROGRESS.value
+        TV.save_base(self.tv)
 
         ep_item2 = Item.objects.create(
             media_id="123",
@@ -197,14 +214,16 @@ class EpisodeStatusTests(TestCase):
             episode_number=2,
         )
 
-        with patch("app.models.bulk_update_with_history") as mock_bulk_update:
-            Episode.objects.create(
-                item=ep_item2,
-                related_season=self.season,
-                end_date=timezone.now(),
-            )
+        with patch("app.models.providers.services.get_media_metadata") as mock_meta:
+            with patch("app.models.bulk_update_with_history") as mock_bulk_update:
+                Episode.objects.create(
+                    item=ep_item2,
+                    related_season=self.season,
+                    end_date=timezone.now(),
+                )
 
-            mock_bulk_update.assert_not_called()
+                mock_bulk_update.assert_not_called()
+                mock_meta.assert_not_called()
 
     @patch("app.models.providers.services.get_media_metadata")
     def test_last_season_completes_tv_show(self, mock_get_metadata):
@@ -398,3 +417,93 @@ class EpisodeStatusTests(TestCase):
             ).count(),
             1,
         )
+
+    def test_max_progress_uses_distinct_local_episode_numbers(self):
+        """Duplicate episode rows count once toward the local season length."""
+        # Two Episode rows reference the same episode item (a rewatch), so the
+        # raw row count is 2 while the distinct episode_number count is 1.
+        for _ in range(2):
+            Episode.save_base(
+                Episode(
+                    item=self.episode_item,
+                    related_season=self.season,
+                    end_date=timezone.now(),
+                ),
+            )
+
+        self.assertEqual(self.season.episodes.count(), 2)
+        self.assertEqual(
+            self.season.episodes.values("item__episode_number").distinct().count(),
+            1,
+        )
+
+        # Because the season resolves to a single distinct episode, marking
+        # episode 1 is recognised as the finale.
+        with patch("app.models.providers.services.get_media_metadata") as mock_meta:
+            mock_meta.return_value = {
+                "season/1": {"episodes": [{"episode_number": 1}]},
+                "related": {"seasons": [{"season_number": 1}]},
+            }
+            Episode.objects.create(
+                item=self.episode_item,
+                related_season=self.season,
+                end_date=timezone.now(),
+            )
+
+        self.season.refresh_from_db()
+        self.assertEqual(self.season.status, Status.COMPLETED.value)
+
+    def test_max_progress_recomputes_after_episode_deletion(self):
+        """Deleting an episode lowers the locally derived season length."""
+        ep_item2 = Item.objects.create(
+            media_id="123",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.EPISODE.value,
+            title="Test Episode 2",
+            image="http://example.com/image.jpg",
+            season_number=1,
+            episode_number=2,
+        )
+        episode_two = Episode(
+            item=ep_item2,
+            related_season=self.season,
+            end_date=timezone.now(),
+        )
+        Episode.save_base(episode_two)
+
+        # With two episodes present, marking episode 1 is not the finale and
+        # never touches the metadata provider.
+        with patch("app.models.providers.services.get_media_metadata") as mock_meta:
+            Episode.objects.create(
+                item=self.episode_item,
+                related_season=self.season,
+                end_date=timezone.now(),
+            )
+            mock_meta.assert_not_called()
+
+        self.season.refresh_from_db()
+        self.assertEqual(self.season.status, Status.IN_PROGRESS.value)
+
+        # Deleting episode 2 leaves a single episode tracked locally.
+        episode_two.delete()
+        self.assertEqual(
+            self.season.episodes.values("item__episode_number").distinct().count(),
+            1,
+        )
+
+        # Re-marking episode 1 now resolves it as the finale.
+        with patch("app.models.providers.services.get_media_metadata") as mock_meta:
+            mock_meta.return_value = {
+                "season/1": {"episodes": [{"episode_number": 1}]},
+                "related": {"seasons": [{"season_number": 1}]},
+            }
+            Episode.objects.create(
+                item=self.episode_item,
+                related_season=self.season,
+                end_date=timezone.now(),
+            )
+
+        self.season.refresh_from_db()
+        self.tv.refresh_from_db()
+        self.assertEqual(self.season.status, Status.COMPLETED.value)
+        self.assertEqual(self.tv.status, Status.COMPLETED.value)
