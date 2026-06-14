@@ -60,7 +60,7 @@ class AutoTaggingTestCase(TestCase):
 
         self.assertEqual(tags, {"one", "two", "three"})
 
-    def test_auto_tag_by_domain_work_with_idn_domains(self):
+    def test_auto_tag_by_domain_matches_unicode_rule_against_punycode_url(self):
         script = """
             रजिस्ट्री.भारत tag1
         """
@@ -70,6 +70,7 @@ class AutoTaggingTestCase(TestCase):
 
         self.assertEqual(tags, {"tag1"})
 
+    def test_auto_tag_by_domain_matches_punycode_rule_against_unicode_url(self):
         script = """
             xn--81bg3cc2b2bk5hb.xn--h2brj9c tag1
         """

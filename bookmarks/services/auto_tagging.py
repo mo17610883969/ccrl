@@ -61,10 +61,26 @@ def _path_matches(expected_path: str, actual_path: str) -> bool:
 
 
 def _domains_matches(expected_domain: str, actual_domain: str) -> bool:
-    expected_domain = idna.encode(expected_domain)
-    actual_domain = idna.encode(actual_domain)
+    expected_domain = _encode_domain(expected_domain)
+    actual_domain = _encode_domain(actual_domain)
 
     return actual_domain.endswith(expected_domain)
+
+
+def _encode_domain(domain: str) -> str:
+    # Normalize each label to its punycode (ASCII) form so that Unicode and
+    # punycode representations of the same IDN compare equal in both
+    # directions. Labels that are already ASCII (including existing "xn--"
+    # punycode labels) are kept as-is, since feeding an already-encoded
+    # A-label back through idna.encode is unreliable.
+    labels = []
+    for label in domain.split("."):
+        if label.isascii():
+            labels.append(label)
+        else:
+            labels.append(idna.encode(label).decode("ascii"))
+
+    return ".".join(labels)
 
 
 def _qs_matches(expected_qs: str, actual_qs: str) -> bool:
