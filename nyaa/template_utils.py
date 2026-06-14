@@ -97,6 +97,24 @@ def category_name(cat_id):
     return ' - '.join(get_category_id_map().get(cat_id, ['???']))
 
 
+@bp.app_template_global()
+def get_category_tree():
+    """ Returns categories structured as a tree for navigation components.
+        Each main category contains its subcategories as children. """
+    cat_map = get_category_id_map()
+    mains = {}
+    for cat_id, names in sorted(cat_map.items(), key=lambda item: item[0]):
+        parts = cat_id.split('_')
+        main_id, sub_id = int(parts[0]), int(parts[1])
+        if sub_id == 0:
+            mains[cat_id] = {'id': cat_id, 'name': names[0], 'children': []}
+        else:
+            parent_id = '{}_0'.format(main_id)
+            if parent_id in mains:
+                mains[parent_id]['children'].append({'id': cat_id, 'name': names[-1]})
+    return sorted(mains.values(), key=lambda x: x['id'])
+
+
 # ######################### TEMPLATE FILTERS #########################
 
 @bp.app_template_filter('utc_time')

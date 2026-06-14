@@ -1,0 +1,46 @@
+{# Category quick-nav component for the home page #}
+{% set icon_dir = config.SITE_FLAVOR %}
+{% set current_category = search.category if search is defined else '0_0' %}
+{% set current_main = current_category.split('_')[0] + '_0' %}
+
+<div class="category-nav-wrapper">
+	<div class="panel panel-default category-nav">
+		<div class="panel-body">
+			<ul class="category-nav-list">
+				{# "All categories" link — active when no specific category selected #}
+				<li class="category-nav-item {% if current_category == '0_0' %}active{% endif %}">
+					<a href="{{ modify_query(c='0_0') }}" class="category-nav-link" title="All categories">
+						<span class="category-nav-label">All</span>
+					</a>
+				</li>
+
+				{% for main in get_category_tree() %}
+				{% set is_main_active = current_category == main.id %}
+				<li class="category-nav-item dropdown {% if current_main == main.id and current_category != '0_0' %}active{% endif %}">
+					<a href="{{ modify_query(c=main.id) }}" class="category-nav-link dropdown-toggle" data-toggle="dropdown"
+					   role="button" aria-haspopup="true" aria-expanded="false"
+					   title="{{ main.name }}">
+						<img src="{{ url_for('static', filename='img/icons/%s/%s.png'|format(icon_dir, main.id)) }}"
+							 alt="{{ main.name }}" class="category-nav-icon">
+						<span class="category-nav-label">{{ main.name }}</span>
+						{% if main.children %}<span class="caret"></span>{% endif %}
+					</a>
+					{% if main.children %}
+					<ul class="dropdown-menu category-sub-menu">
+						{% for sub in main.children %}
+						<li class="{% if current_category == sub.id %}active{% endif %}">
+							<a href="{{ modify_query(c=sub.id) }}" title="{{ main.name }} - {{ sub.name }}">
+								<img src="{{ url_for('static', filename='img/icons/%s/%s.png'|format(icon_dir, sub.id)) }}"
+									 alt="{{ sub.name }}" class="category-sub-icon">
+								{{ sub.name }}
+							</a>
+						</li>
+						{% endfor %}
+					</ul>
+					{% endif %}
+				</li>
+				{% endfor %}
+			</ul>
+		</div>
+	</div>
+</div>
