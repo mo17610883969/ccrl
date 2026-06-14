@@ -3330,7 +3330,7 @@ class CouponManager(models.Manager):
         at_time = datetime_or_now(at_time)
         filter_args = Q(ends_at__isnull=True) | Q(ends_at__gt=at_time)
         if plan:
-            filter_args |= Q(plan__isnull=True) | Q(plan=plan)
+            filter_args &= Q(plan__isnull=True) | Q(plan=plan)
         return self.filter(filter_args,
             code__iexact=code, # case incensitive search.
             organization=organization)
@@ -3524,19 +3524,21 @@ class CartItemManager(models.Manager):
         Apply a *coupon* to all items in a cart that accept it.
         """
         at_time = datetime_or_now(created_at)
-        redeemed_coupons = {}
+        applied_coupon_pks = set()
         for item in self.get_cart(user):
             coupon = Coupon.objects.active(
-                item.plan.organization, coupon_code, at_time=at_time).first()
+                item.plan.organization, coupon_code,
+                plan=item.plan, at_time=at_time).first()
             if coupon and coupon.is_valid(item.plan, at_time=at_time):
                 item.coupon = coupon
                 item.save()
-                redeemed_coupons[coupon.pk] = coupon
-        for redeemed in redeemed_coupons.values():
-            if redeemed.nb_attempts is not None and redeemed.nb_attempts > 0:
-                redeemed.nb_attempts -= 1
-                redeemed.save()
-        return bool(redeemed_coupons)
+                applied_coupon_pks.add(coupon.pk)
+        for pk in applied_coupon_pks:
+            coupon = Coupon.objects.get(pk=pk)
+            if coupon.nb_attempts is not None and coupon.nb_attempts > 0:
+                coupon.nb_attempts -= 1
+                coupon.save(update_fields=['nb_attempts'])
+        return bool(applied_coupon_pks)
 
 
 @python_2_unicode_compatible
