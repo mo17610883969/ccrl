@@ -342,6 +342,30 @@ class UpdateOrCreateTransactionRuleAction(models.Model):
             lookup = f"{field_name}__{operator}"
             return Q(**{lookup: value})
 
+        def build_relation_query(relation_name, value):
+            """Build Q objects for tag/entity style relations.
+
+            Supports integer IDs, Python list/tuple literals, and
+            comma-separated strings (e.g. "food,drink"), which are split
+            into individual names.
+            """
+            query = Q()
+            if isinstance(value, (list, tuple)):
+                items = list(value)
+            elif isinstance(value, str):
+                items = [part.strip() for part in value.split(",") if part.strip()]
+            elif isinstance(value, int):
+                items = [value]
+            else:
+                return query
+
+            for item in items:
+                if isinstance(item, int):
+                    query &= Q(**{f"{relation_name}__id": item})
+                else:
+                    query &= Q(**{f"{relation_name}__name__iexact": item})
+            return query
+
         if self.search_account:
             value = simple.eval(self.search_account)
             if isinstance(value, int):
@@ -414,30 +438,10 @@ class UpdateOrCreateTransactionRuleAction(models.Model):
 
         if self.search_tags:
             tags_value = simple.eval(self.search_tags)
-            if isinstance(tags_value, (list, tuple)):
-                for tag in tags_value:
-                    if isinstance(tag, int):
-                        search_query &= Q(tags__id=tag)
-                    else:
-                        search_query &= Q(tags__name__iexact=tag)
-            elif isinstance(tags_value, (int, str)):
-                if isinstance(tags_value, int):
-                    search_query &= Q(tags__id=tags_value)
-                else:
-                    search_query &= Q(tags__name__iexact=tags_value)
+            search_query &= build_relation_query("tags", tags_value)
 
         if self.search_entities:
             entities_value = simple.eval(self.search_entities)
-            if isinstance(entities_value, (list, tuple)):
-                for entity in entities_value:
-                    if isinstance(entity, int):
-                        search_query &= Q(entities__id=entity)
-                    else:
-                        search_query &= Q(entities__name__iexact=entity)
-            elif isinstance(entities_value, (int, str)):
-                if isinstance(entities_value, int):
-                    search_query &= Q(entities__id=entities_value)
-                else:
-                    search_query &= Q(entities__name__iexact=entities_value)
+            search_query &= build_relation_query("entities", entities_value)
 
         return search_query
