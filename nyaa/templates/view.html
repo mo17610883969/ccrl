@@ -94,7 +94,15 @@
 </div>
 
 {% cache 86400, "filelist", torrent.info_hash_as_hex %}
-{% if files and files.__len__() <= config.MAX_FILES_VIEW %}
+{#- Recursively count every file in the nested tree (dir -> int means a folder,
+    leaf -> int byte size means a file). Emits one '.' per file; length == count. -#}
+{%- macro count_files(tree) -%}
+	{%- for name, value in tree.items() -%}
+		{%- if value is mapping -%}{{ count_files(value) }}{%- else -%}.{%- endif -%}
+	{%- endfor -%}
+{%- endmacro -%}
+{% set total_files = (count_files(files) | length) if files else 0 %}
+{% if files and total_files <= config.MAX_FILES_VIEW %}
 <div class="panel panel-default">
 	<div class="panel-heading">
 		<h3 class="panel-title">File list</h3>
