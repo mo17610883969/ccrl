@@ -158,6 +158,7 @@ def calculate_currency_totals(
                     "suffix": exchange_currency_obj_for_this_total.suffix,
                 }
             }
+            has_converted_fields = False
             for field in [
                 "expense_current",
                 "expense_projected",
@@ -173,11 +174,16 @@ def calculate_currency_totals(
                     from_currency=from_currency_obj,
                     to_currency=exchange_currency_obj_for_this_total,
                 )
-                exchanged_details[field] = (
-                    converted_val if converted_val is not None else Decimal("0")
-                )
+                if converted_val is not None:
+                    exchanged_details[field] = converted_val
+                    has_converted_fields = True
+                else:
+                    # No exchange rate available for this conversion; skip the field
+                    # rather than silently showing 0
+                    exchanged_details[field] = None
 
-            currency_data["exchanged"] = exchanged_details
+            if has_converted_fields:
+                currency_data["exchanged"] = exchanged_details
 
             if exchange_currency_obj_for_this_total.id not in currencies_using_exchange:
                 currencies_using_exchange[exchange_currency_obj_for_this_total.id] = []
@@ -251,9 +257,10 @@ def calculate_currency_totals(
                         converted_val, _, _, _ = convert(
                             Decimal("0"), db_currency, db_currency.exchange_currency
                         )
-                        exchanged_details_for_db_currency[field] = (
-                            converted_val if converted_val is not None else Decimal("0")
-                        )
+                        if converted_val is not None:
+                            exchanged_details_for_db_currency[field] = converted_val
+                        else:
+                            exchanged_details_for_db_currency[field] = None
 
                     currency_data_for_db_currency["exchanged"] = (
                         exchanged_details_for_db_currency

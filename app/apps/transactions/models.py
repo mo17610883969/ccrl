@@ -455,7 +455,7 @@ class Transaction(OwnedObject):
                 from_currency=self.account.currency,
                 date=self.date,
             )
-            if converted_amount:
+            if converted_amount is not None:
                 return {
                     "amount": converted_amount,
                     "prefix": prefix,
@@ -469,7 +469,7 @@ class Transaction(OwnedObject):
                 from_currency=self.account.currency,
                 date=self.date,
             )
-            if converted_amount:
+            if converted_amount is not None:
                 return {
                     "amount": converted_amount,
                     "prefix": prefix,

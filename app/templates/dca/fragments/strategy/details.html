@@ -94,19 +94,29 @@
                           :decimal_places="entry.strategy.payment_currency.decimal_places"></c-amount.display>
                     </td>
                     <td>
+                      {% if entry.current_value is not None %}
                       <c-amount.display
                           :amount="entry.current_value"
                           :prefix="entry.strategy.payment_currency.prefix"
                           :suffix="entry.strategy.payment_currency.suffix"
                           :decimal_places="entry.strategy.payment_currency.decimal_places"></c-amount.display>
+                      {% else %}
+                      <span class="badge badge-warning" title="{% trans 'No exchange rate available' %}">N/A</span>
+                      {% endif %}
                     </td>
                     <td>
-                      {% if entry.profit_loss_percentage > 0 %}
-                        <span class="badge badge-success"><i
-                            class="fa-solid fa-up-long"></i>{{ entry.profit_loss_percentage|floatformat:"2g" }}%</span>
-                      {% elif entry.profit_loss_percentage < 0 %}
-                        <span class="badge badge-error"><i
-                            class="fa-solid fa-down-long"></i>{{ entry.profit_loss_percentage|floatformat:"2g" }}%</span>
+                      {% if entry.profit_loss_percentage is not None %}
+                        {% if entry.profit_loss_percentage > 0 %}
+                          <span class="badge badge-success"><i
+                              class="fa-solid fa-up-long"></i>{{ entry.profit_loss_percentage|floatformat:"2g" }}%</span>
+                        {% elif entry.profit_loss_percentage < 0 %}
+                          <span class="badge badge-error"><i
+                              class="fa-solid fa-down-long"></i>{{ entry.profit_loss_percentage|floatformat:"2g" }}%</span>
+                        {% else %}
+                          <span class="badge badge-neutral">{{ entry.profit_loss_percentage|floatformat:"2g" }}%</span>
+                        {% endif %}
+                      {% else %}
+                        <span class="badge badge-warning" title="{% trans 'No exchange rate available' %}">N/A</span>
                       {% endif %}
                     </td>
                   </tr>
@@ -184,6 +194,7 @@
           <div class="card bg-base-100 shadow h-full">
             <div class="card-body">
               <h5 class="card-title">{% trans "Total P/L" %}</h5>
+              {% if strategy.total_profit_loss is not None %}
               <div
                   class="text-base-content {% if strategy.total_profit_loss >= 0 %}text-success{% else %}text-error{% endif %}">
                 <c-amount.display
@@ -193,6 +204,11 @@
                     :decimal_places="strategy.payment_currency.decimal_places">
                 </c-amount.display>
               </div>
+              {% else %}
+              <div class="text-base-content">
+                <span class="badge badge-warning" title="{% trans 'No exchange rate available for one or more entries' %}">N/A</span>
+              </div>
+              {% endif %}
             </div>
           </div>
         </div>
@@ -200,10 +216,16 @@
           <div class="card bg-base-100 shadow h-full">
             <div class="card-body">
               <h5 class="card-title">{% trans "Total % P/L" %}</h5>
+              {% if strategy.total_profit_loss_percentage is not None %}
               <div
                   class="text-base-content {% if strategy.total_profit_loss >= 0 %}text-success{% else %}text-error{% endif %}">
                 {{ strategy.total_profit_loss_percentage|floatformat:2 }}%
               </div>
+              {% else %}
+              <div class="text-base-content">
+                <span class="badge badge-warning" title="{% trans 'No exchange rate available for one or more entries' %}">N/A</span>
+              </div>
+              {% endif %}
             </div>
           </div>
         </div>
@@ -220,7 +242,7 @@
                           label: '{% trans "P/L %" %}',
                           data: [
 
-              {% for entry in entries_data %}{{ entry.profit_loss_percentage|floatformat:"-40u" }}{% if not forloop.last %}, {% endif %}{% endfor %}],
+              {% for entry in entries_data %}{% if entry.profit_loss_percentage is not None %}{{ entry.profit_loss_percentage|floatformat:"-40u" }}{% else %}null{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}],
                           stepped: true,
                           segment: {
                               borderColor: ctx => {

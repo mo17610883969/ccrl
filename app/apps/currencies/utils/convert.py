@@ -1,4 +1,5 @@
 import datetime
+from decimal import Decimal
 
 from django.db.models import Func, F, Value, Case, When, DecimalField, Q
 from django.db.models.functions import Extract
@@ -43,10 +44,20 @@ def get_exchange_rate(
 
 def convert(amount, from_currency: Currency, to_currency: Currency, date=None):
     if from_currency == to_currency:
-        return None, None, None, None
+        return (
+            amount,
+            to_currency.prefix,
+            to_currency.suffix,
+            to_currency.decimal_places,
+        )
 
     if amount == 0:
-        return None, None, None, None
+        return (
+            Decimal("0"),
+            to_currency.prefix,
+            to_currency.suffix,
+            to_currency.decimal_places,
+        )
 
     if date is None:
         date = timezone.localtime(timezone.now())
