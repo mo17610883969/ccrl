@@ -5,7 +5,12 @@ from django.utils import timezone
 
 from bookmarks.models import Bookmark, Tag, parse_tag_string
 from bookmarks.services import tasks
-from bookmarks.services.importer import ImportOptions, import_netscape_html
+from bookmarks.services.importer import (
+    ImportOptions,
+    _create_missing_tags,
+    import_netscape_html,
+)
+from bookmarks.services.parser import NetscapeBookmark
 from bookmarks.tests.helpers import (
     BookmarkFactoryMixin,
     BookmarkHtmlTag,
@@ -279,6 +284,51 @@ class ImporterTestCase(TestCase, BookmarkFactoryMixin, ImportTestMixin):
         import_netscape_html(import_html, self.get_or_create_test_user())
 
         self.assertEqual(Tag.objects.count(), 1)
+
+    def test_create_missing_tags_normalizes_tag_name_whitespace(self):
+        # Tag names reaching the importer with leading/trailing whitespace
+        # should be trimmed so that whitespace-only variants collapse into a
+        # single normalized tag instead of creating duplicates.
+        user = self.get_or_create_test_user()
+        netscape_bookmark = NetscapeBookmark(
+            href="https://example.com",
+            title="",
+            description="",
+            notes="",
+            date_added="",
+            date_modified="",
+            tag_names=["python", " python", "python ", "  python  "],
+            to_read=False,
+            private=True,
+            archived=False,
+        )
+
+        _create_missing_tags([netscape_bookmark], user)
+
+        tags = Tag.objects.all()
+        self.assertEqual(len(tags), 1)
+        self.assertEqual(tags[0].name, "python")
+
+    def test_import_normalizes_mixed_case_tag_names(self):
+        # Tag names that differ only by case should collapse into a single,
+        # lowercased tag instead of creating duplicates.
+        html_tags = [
+            BookmarkHtmlTag(href="https://example.com", tags="Python"),
+            BookmarkHtmlTag(href="https://foo.com", tags="python"),
+            BookmarkHtmlTag(href="https://bar.com", tags="PYTHON"),
+        ]
+        import_html = self.render_html(tags=html_tags)
+        import_netscape_html(import_html, self.get_or_create_test_user())
+
+        tags = Tag.objects.all()
+        self.assertEqual(len(tags), 1)
+        self.assertEqual(tags[0].name, "python")
+
+        # All bookmarks should be associated with the single normalized tag
+        for href in ["https://example.com", "https://foo.com", "https://bar.com"]:
+            bookmark = Bookmark.objects.get(url=href)
+            bookmark_tag_names = [tag.name for tag in bookmark.tags.all()]
+            self.assertEqual(bookmark_tag_names, ["python"])
 
     def test_should_append_tags_to_bookmark_when_reimporting_with_different_tags(self):
         html_tags = [

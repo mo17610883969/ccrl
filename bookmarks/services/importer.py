@@ -98,6 +98,14 @@ def _create_missing_tags(netscape_bookmarks: list[NetscapeBookmark], user: User)
 
     for netscape_bookmark in netscape_bookmarks:
         for tag_name in netscape_bookmark.tag_names:
+            # Normalize import-path tag names: trim surrounding whitespace and
+            # lowercase so variants like "Python", " python" and "python"
+            # collapse into a single tag instead of creating duplicates.
+            # Note: we deliberately do not call sanitize_tag_name here. Inner
+            # spaces were already handled by the parser, and sanitize_tag_name's
+            # space-to-"-" behavior is meant for the non-import path.
+            tag_name = tag_name.strip().lower()
+
             # Skip tag names that exceed the maximum allowed length
             if len(tag_name) > 64:
                 logger.warning(
