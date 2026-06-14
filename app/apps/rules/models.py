@@ -17,6 +17,15 @@ class TransactionRule(SharedObject):
         verbose_name=_("Sequenced"),
         default=False,
     )
+    chained = models.BooleanField(
+        verbose_name=_("Chained"),
+        default=False,
+        help_text=_(
+            "When enabled, the changes this rule makes to the transaction are "
+            "passed on to the rules that run after it, so their triggers are "
+            "evaluated against the updated transaction."
+        ),
+    )
     order = models.PositiveIntegerField(default=0, verbose_name=_("Order"))
 
     objects = SharedObjectManager()

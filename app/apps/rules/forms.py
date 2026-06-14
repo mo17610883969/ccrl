@@ -47,6 +47,7 @@ class TransactionRuleForm(forms.ModelForm):
             ),
             "order",
             Switch("sequenced"),
+            Switch("chained"),
             "description",
             "trigger",
             Alert(

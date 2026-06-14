@@ -756,6 +756,14 @@ def check_for_transaction_rules(
                                         f"Error processing update or create transaction action {action.id}",
                                         level="error",
                                     )
+
+                        # All of this rule's actions have run. When the rule is
+                        # chained, push the transaction's updated state into the
+                        # evaluation context so later rules see it; non-chained
+                        # rules leave the context untouched, keeping each rule's
+                        # trigger isolated (the existing default behavior).
+                        if rule.chained:
+                            simple.names.update(_get_names(instance))
                 else:
                     dry_run_results.error(
                         error="Initial trigger didn't match, this rule will be skipped",
