@@ -350,6 +350,9 @@ def edit_comment(torrent_id, comment_id):
     if not comment.user.id == flask.g.user.id:
         flask.abort(403)
 
+    if torrent_id != comment.torrent_id:
+        flask.abort(400)
+
     if torrent.comment_locked and not flask.g.user.is_moderator:
         flask.abort(403)
 

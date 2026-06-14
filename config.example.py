@@ -182,7 +182,7 @@ ES_HOSTS = ['localhost:9200']
 
 # Time limit for editing a comment after it has been posted (seconds)
 # Set to 0 to disable
-EDITING_TIME_LIMIT = 0
+EDITING_TIME_LIMIT = 900
 
 # Whether to use Gravatar or just always use the default avatar
 # (Useful if run as development instance behind NAT/firewall)
