@@ -182,3 +182,149 @@ def test_site_alt_prefix_skip():
     assert results.get_site_alt(link = 'https://www.reddit.com', site_alts = test_site_alts) == 'https://reddit.endswithmobile.domain'
     assert results.get_site_alt(link = 'https://www.twitter.com', site_alts = test_site_alts) == 'https://twitter.endswithm.domain'
     assert results.get_site_alt(link = 'https://www.youtube.com', site_alts = test_site_alts) == 'http://yt.endswithwww.domain'
+
+
+def test_dedupe_domain_disabled_by_default(client, monkeypatch):
+    """When WHOOGLE_DEDUPE_DOMAIN is not set, duplicate domains should remain."""
+    def fake_generate(self):
+        items = []
+        for i in range(5):
+            items.append(
+                f'<div class="ZINbbc"><div>'
+                f'<a href="https://example.com/page{i}">Result {i}</a>'
+                f'</div></div>'
+            )
+        return f'<div id="main">{"".join(items)}</div>'
+
+    monkeypatch.setattr(search_mod.Search, 'generate_response', fake_generate)
+    monkeypatch.delenv('WHOOGLE_DEDUPE_DOMAIN', raising=False)
+
+    rv = client.get(f'/{Endpoint.search}?q=test')
+    assert rv._status_code == 200
+
+    soup = BeautifulSoup(rv.data, 'html.parser')
+    example_links = [
+        a for a in soup.find_all('a', href=True)
+        if 'example.com' in a['href']
+    ]
+    assert len(example_links) == 5
+
+
+def test_dedupe_domain_limit_1(client, monkeypatch):
+    """When enabled with default limit=1, only 1 result per domain is kept."""
+    def fake_generate(self):
+        items = []
+        # 3 results from example.com, 2 from other.com
+        for i in range(3):
+            items.append(
+                f'<div class="ZINbbc"><div>'
+                f'<a href="https://example.com/page{i}">Example {i}</a>'
+                f'</div></div>'
+            )
+        for i in range(2):
+            items.append(
+                f'<div class="ZINbbc"><div>'
+                f'<a href="https://other.com/page{i}">Other {i}</a>'
+                f'</div></div>'
+            )
+        return f'<div id="main">{"".join(items)}</div>'
+
+    monkeypatch.setattr(search_mod.Search, 'generate_response', fake_generate)
+    monkeypatch.setenv('WHOOGLE_DEDUPE_DOMAIN', '1')
+    monkeypatch.delenv('WHOOGLE_DEDUPE_DOMAIN_LIMIT', raising=False)
+
+    rv = client.get(f'/{Endpoint.search}?q=test')
+    assert rv._status_code == 200
+
+    soup = BeautifulSoup(rv.data, 'html.parser')
+    example_links = [
+        a for a in soup.find_all('a', href=True)
+        if 'example.com' in a['href']
+    ]
+    other_links = [
+        a for a in soup.find_all('a', href=True)
+        if 'other.com' in a['href']
+    ]
+    assert len(example_links) == 1
+    assert len(other_links) == 1
+
+
+def test_dedupe_domain_custom_limit(client, monkeypatch):
+    """Custom WHOOGLE_DEDUPE_DOMAIN_LIMIT allows more results per domain."""
+    def fake_generate(self):
+        items = []
+        for i in range(5):
+            items.append(
+                f'<div class="ZINbbc"><div>'
+                f'<a href="https://example.com/page{i}">Result {i}</a>'
+                f'</div></div>'
+            )
+        return f'<div id="main">{"".join(items)}</div>'
+
+    monkeypatch.setattr(search_mod.Search, 'generate_response', fake_generate)
+    monkeypatch.setenv('WHOOGLE_DEDUPE_DOMAIN', '1')
+    monkeypatch.setenv('WHOOGLE_DEDUPE_DOMAIN_LIMIT', '3')
+
+    rv = client.get(f'/{Endpoint.search}?q=test')
+    assert rv._status_code == 200
+
+    soup = BeautifulSoup(rv.data, 'html.parser')
+    example_links = [
+        a for a in soup.find_all('a', href=True)
+        if 'example.com' in a['href']
+    ]
+    assert len(example_links) == 3
+
+
+def test_dedupe_domain_www_normalization(client, monkeypatch):
+    """www.example.com and example.com should be treated as the same domain."""
+    def fake_generate(self):
+        items = [
+            '<div class="ZINbbc"><div>'
+            '<a href="https://www.example.com/a">WWW Result</a>'
+            '</div></div>',
+            '<div class="ZINbbc"><div>'
+            '<a href="https://example.com/b">No-WWW Result</a>'
+            '</div></div>',
+        ]
+        return f'<div id="main">{"".join(items)}</div>'
+
+    monkeypatch.setattr(search_mod.Search, 'generate_response', fake_generate)
+    monkeypatch.setenv('WHOOGLE_DEDUPE_DOMAIN', '1')
+    monkeypatch.setenv('WHOOGLE_DEDUPE_DOMAIN_LIMIT', '1')
+
+    rv = client.get(f'/{Endpoint.search}?q=test')
+    assert rv._status_code == 200
+
+    soup = BeautifulSoup(rv.data, 'html.parser')
+    example_links = [
+        a for a in soup.find_all('a', href=True)
+        if 'example.com' in a['href']
+    ]
+    assert len(example_links) == 1
+
+
+def test_dedupe_domain_preserves_navigation(client, monkeypatch):
+    """Non-result elements (footer navigation, etc.) must not be removed."""
+    def fake_generate(self):
+        items = []
+        for i in range(3):
+            items.append(
+                f'<div class="ZINbbc"><div>'
+                f'<a href="https://example.com/page{i}">Result {i}</a>'
+                f'</div></div>'
+            )
+        return f'<div id="main">{"".join(items)}</div>'
+
+    monkeypatch.setattr(search_mod.Search, 'generate_response', fake_generate)
+    monkeypatch.setenv('WHOOGLE_DEDUPE_DOMAIN', '1')
+
+    rv = client.get(f'/{Endpoint.search}?q=test')
+    assert rv._status_code == 200
+
+    soup = BeautifulSoup(rv.data, 'html.parser')
+    # Footer navigation links should still be present
+    footer = soup.find('footer')
+    assert footer is not None
+    footer_links = footer.find_all('a', href=True)
+    assert len(footer_links) >= 1

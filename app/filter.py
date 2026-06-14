@@ -185,6 +185,8 @@ class Filter:
             self.update_link(link)
             self.add_favicon(link)
 
+        self.dedupe_domain()
+
         if self.config.alts:
             self.site_alt_swap()
 
@@ -397,6 +399,62 @@ class Filter:
             block_divs = [_ for _ in div.find_all('a', recursive=True)
                           if block_url.search(_.attrs['href']) is not None]
             _ = div.decompose() if len(block_divs) else None
+
+    def dedupe_domain(self) -> None:
+        """Removes search results so that each domain appears at most
+        WHOOGLE_DEDUPE_DOMAIN_LIMIT times (default 1) among organic results.
+
+        Navigation links, footer links, and other non-result elements are
+        left untouched.  The www prefix is normalized so that
+        ``www.example.com`` and ``example.com`` count as the same domain.
+
+        Returns:
+            None (The soup object is modified directly)
+        """
+        if not self.main_divs:
+            return
+
+        if not read_config_bool('WHOOGLE_DEDUPE_DOMAIN'):
+            return
+
+        limit = int(os.getenv('WHOOGLE_DEDUPE_DOMAIN_LIMIT', '1'))
+
+        # Count how many times each normalized domain has been kept
+        domain_counts: dict[str, int] = {}
+
+        result_classes = [GClasses.result_class_a]
+        result_classes.extend(
+            GClasses.result_classes.get(GClasses.result_class_a, [])
+        )
+
+        for div in self.main_divs.find_all('div', recursive=True):
+            div_cls = div.attrs.get('class') or []
+            if not any(rc in div_cls for rc in result_classes):
+                continue
+
+            # Extract the first external link inside this result div
+            link = div.find('a', href=True)
+            if not link:
+                continue
+
+            href = link['href']
+            # Only consider absolute http(s) links (skip internal navigation)
+            if not href.startswith('http'):
+                continue
+
+            netloc = urlparse.urlparse(href).netloc.lower()
+            if not netloc:
+                continue
+
+            # Normalize: strip leading www. prefix
+            if netloc.startswith('www.'):
+                netloc = netloc[4:]
+
+            count = domain_counts.get(netloc, 0)
+            if count >= limit:
+                div.decompose()
+            else:
+                domain_counts[netloc] = count + 1
 
     def remove_block_tabs(self) -> None:
         if self.main_divs:
