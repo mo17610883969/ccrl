@@ -17,7 +17,8 @@
 {% endif %}
 {% endif %}
 
-{% if (use_elastic and torrent_query.hits.total.value > 0) or (torrent_query.items) %}
+{% set has_results = (use_elastic and torrent_query.hits.total.value > 0) or (torrent_query.items) %}
+{% if has_results %}
 <div class="table-responsive">
 	<table class="table table-bordered table-hover table-striped torrent-list">
 		<thead>
@@ -117,15 +118,53 @@
 	</table>
 </div>
 {% else %}
-<h3>No results found</h3>
+{% set show_clear_filters = has_active_filters is defined and has_active_filters %}
+<div class="empty-results text-center" style="padding: 40px 15px;">
+	<i class="fa fa-search fa-4x text-muted" aria-hidden="true"></i>
+	{% if search.term %}
+	<h3>No results found for "{{ search.term | e }}"</h3>
+	{% else %}
+	<h3>No torrents found</h3>
+	{% endif %}
+	<p class="text-muted">We couldn't find anything matching your search.</p>
+
+	<div class="row">
+		<div class="col-sm-6 col-sm-offset-3 text-left">
+			<strong>Search suggestions:</strong>
+			<ul>
+				<li>Double-check the spelling of your keywords.</li>
+				<li>Try using fewer or more general keywords.</li>
+				{% if search.term and '"' in search.term %}
+				<li>Remove the quotation marks if you weren't looking for an exact phrase.</li>
+				{% endif %}
+				{% if show_clear_filters %}
+				<li>Loosen or remove your category and quality filters.</li>
+				{% endif %}
+			</ul>
+		</div>
+	</div>
+
+	<p style="margin-top: 15px;">
+		{% if show_clear_filters %}
+		<a class="btn btn-primary" href="{{ modify_query(c='0_0', f='0') }}">
+			<i class="fa fa-times" aria-hidden="true"></i> Clear filters
+		</a>
+		{% endif %}
+		<a class="btn btn-default" href="{{ url_for('main.home') }}">
+			<i class="fa fa-list" aria-hidden="true"></i> Browse all torrents
+		</a>
+	</p>
+</div>
 {% endif %}
 
 <div class="center">
+	{% if has_results %}
 	{% if use_elastic %}
 	{{ pagination.info }}
 	{{ pagination.links }}
 	{% else %}
 	{% from "bootstrap/pagination.html" import render_pagination %}
 	{{ render_pagination(torrent_query) }}
+	{% endif %}
 	{% endif %}
 </div>

@@ -145,6 +145,14 @@ def home(rss):
         # Redirect user from search to the torrent if we found one with the specific info_hash
         return flask.redirect(flask.url_for('torrents.view', torrent_id=infohash_torrent.id))
 
+    # Whether any category/quality filters are applied. Used by the empty-state
+    # view to decide whether to offer a "clear filters" action when a search
+    # (via either the ES or DB path) returns no results.
+    has_active_filters = bool(
+        (category and category != '0_0') or
+        (quality_filter and quality_filter != '0')
+    )
+
     # If searching, we get results from elastic search
     use_elastic = app.config.get('USE_ELASTIC_SEARCH')
     if use_elastic and search_term:
@@ -177,6 +185,7 @@ def home(rss):
                                          pagination=pagination,
                                          torrent_query=query_results,
                                          search=query_args,
+                                         has_active_filters=has_active_filters,
                                          rss_filter=rss_query_string,
                                          special_results=special_results)
     else:
@@ -203,6 +212,7 @@ def home(rss):
                                          use_elastic=False,
                                          torrent_query=query,
                                          search=query_args,
+                                         has_active_filters=has_active_filters,
                                          rss_filter=rss_query_string,
                                          special_results=special_results)
 
