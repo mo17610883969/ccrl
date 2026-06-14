@@ -286,3 +286,75 @@ class PinTests(APITestCase):
         uri = reverse("pin-detail", kwargs={"pk": pin.pk})
         self.client.delete(uri)
         self.assertEqual(Pin.objects.count(), 0)
+
+
+class DiscoverPinTests(APITestCase):
+
+    def setUp(self):
+        super(DiscoverPinTests, self).setUp()
+        self.owner = create_user("default")
+        self.other = create_user("other")
+        self.discover_url = reverse("pin-discover-list")
+
+        image = create_image()
+        # 3 public pins from owner
+        for _ in range(3):
+            Pin.objects.create(submitter=self.owner, image=image, private=False)
+        # 1 private pin from owner
+        self.owner_private_pin = Pin.objects.create(
+            submitter=self.owner, image=image, private=True,
+        )
+        # 1 private pin from other user
+        self.other_private_pin = Pin.objects.create(
+            submitter=self.other, image=image, private=True,
+        )
+
+    def tearDown(self):
+        _teardown_models()
+
+    def test_anonymous_user_only_sees_public_pins(self):
+        resp = self.client.get(self.discover_url)
+        self.assertEqual(resp.status_code, 200)
+        ids = [p['id'] for p in resp.json()]
+        self.assertNotIn(self.owner_private_pin.id, ids)
+        self.assertNotIn(self.other_private_pin.id, ids)
+        self.assertEqual(len(ids), 3)
+
+    def test_authenticated_user_does_not_see_others_private_pins(self):
+        self.client.login(username=self.other.username, password='password')
+        resp = self.client.get(self.discover_url)
+        self.assertEqual(resp.status_code, 200)
+        ids = [p['id'] for p in resp.json()]
+        self.assertNotIn(self.owner_private_pin.id, ids)
+        # other user's own private pin should also not appear (discover is public only)
+        self.assertNotIn(self.other_private_pin.id, ids)
+        self.assertEqual(len(ids), 3)
+
+    def test_owner_does_not_see_own_private_pins_in_discover(self):
+        self.client.login(username=self.owner.username, password='password')
+        resp = self.client.get(self.discover_url)
+        self.assertEqual(resp.status_code, 200)
+        ids = [p['id'] for p in resp.json()]
+        self.assertNotIn(self.owner_private_pin.id, ids)
+        self.assertEqual(len(ids), 3)
+
+    def test_limit_query_parameter(self):
+        resp = self.client.get(self.discover_url, {'limit': 2})
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(len(resp.json()), 2)
+
+    def test_limit_greater_than_count_returns_all(self):
+        resp = self.client.get(self.discover_url, {'limit': 100})
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(len(resp.json()), 3)
+
+    def test_invalid_limit_uses_default(self):
+        resp = self.client.get(self.discover_url, {'limit': 'abc'})
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(len(resp.json()), 3)
+
+    def test_no_pagination(self):
+        """Discover endpoint returns a flat list, not paginated."""
+        resp = self.client.get(self.discover_url)
+        self.assertEqual(resp.status_code, 200)
+        self.assertIsInstance(resp.json(), list)
