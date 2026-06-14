@@ -168,6 +168,19 @@ def monthly_summary(request, month: int, year: int):
 
     percentages = calculate_percentage_distribution(data)
 
+    # Optional billing-cycle start day (e.g. ?billing_cycle_start_day=15). When a
+    # valid day (1-31) is supplied, the daily spending allowance is computed over
+    # the billing cycle instead of the natural calendar month.
+    billing_cycle_start_day = None
+    raw_billing_day = request.GET.get("billing_cycle_start_day")
+    if raw_billing_day:
+        try:
+            parsed_billing_day = int(raw_billing_day)
+        except (TypeError, ValueError):
+            parsed_billing_day = None
+        if parsed_billing_day and 1 <= parsed_billing_day <= 31:
+            billing_cycle_start_day = parsed_billing_day
+
     context = {
         "income_current": remove_falsey_entries(data, "income_current"),
         "income_projected": remove_falsey_entries(data, "income_projected"),
@@ -177,7 +190,10 @@ def monthly_summary(request, month: int, year: int):
         "total_final": remove_falsey_entries(data, "total_final"),
         "total_projected": remove_falsey_entries(data, "total_projected"),
         "daily_spending_allowance": calculate_daily_allowance_currency(
-            currency_totals=data, month=month, year=year
+            currency_totals=data,
+            month=month,
+            year=year,
+            billing_cycle_start_day=billing_cycle_start_day,
         ),
         "percentages": percentages,
         "has_active_filter": has_active_filter,
