@@ -29,6 +29,7 @@ from app.utils.results import bold_search_terms,\
     add_currency_card, check_currency, get_tabs_content
 from app.utils.search import Search, needs_https, has_captcha
 from app.utils.session import valid_user_session
+from app.utils.query_log import log_query
 from bs4 import BeautifulSoup as bsoup
 from flask import jsonify, make_response, request, redirect, render_template, \
     send_file, session, url_for, g
@@ -347,6 +348,9 @@ def search():
     # Redirect to home if invalid/blank search
     if not query:
         return redirect(url_for('.index'))
+
+    # Optionally log the decrypted query (privacy-safe, opt-in only).
+    log_query(query)
 
     # Generate response and number of external elements from the page
     try:
