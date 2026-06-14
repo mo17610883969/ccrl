@@ -1,0 +1,100 @@
+{% load app_tags %}
+
+{% comment %}
+Inline score editor used on the media list (grid + table views).
+
+Required context:
+  media       - the user media instance (has .score / .formatted_score / .id)
+  item        - the related Item (media.item)
+  media_type  - the list media type value (used for the update URL)
+  variant     - "grid" or "table" (controls layout/positioning)
+  from_grid   - bool, only relevant for the grid variant positioning
+
+Clicking the score opens a 0-10 picker that POSTs to update_media_score and
+swaps this widget back into place. When the list is sorted by score the view
+also fires an "mediaListReorder" event so the list re-sorts (see media_list.html).
+{% endcomment %}
+
+{% component_id 'score' item media.id as wrapper_id %}
+{% component_id 'scorespin' item media.id as spinner_id %}
+
+<div id="{{ wrapper_id }}"
+     x-data="{ open: false, error: false }"
+     class="{% if variant == 'grid' %}absolute z-20 {% if from_grid %}sm:top-2 sm:right-2 sm:left-auto {% endif %}top-10 left-2{% else %}relative inline-flex{% endif %}">
+
+  {# Score display (click to edit) #}
+  <div class="relative inline-flex">
+    <button type="button"
+            @click="open = true; error = false"
+            title="Edit your rating"
+            class="flex items-center cursor-pointer transition-colors {% if variant == 'grid' %}bg-gray-900/90 hover:bg-gray-800 text-white text-xs px-2 py-1 rounded-md shadow-md ring-1 ring-transparent hover:ring-indigo-400{% else %}justify-center px-2 py-1 rounded-md hover:bg-[#454d5a]{% endif %}">
+      {% if media.score is not None %}
+        {% include "app/icons/star.svg" with classes="w-4 h-4 text-yellow-400 mr-1 fill-current" %}
+        <span class="{% if variant == 'grid' %}text-sm text-white{% else %}text-white -mt-[3px]{% endif %}">{{ media.formatted_score }}</span>
+      {% else %}
+        {% include "app/icons/star.svg" with classes="w-4 h-4 text-gray-400 mr-1 fill-current" %}
+        <span class="text-xs text-gray-400">Rate</span>
+      {% endif %}
+    </button>
+
+    {# Loading state #}
+    <div id="{{ spinner_id }}"
+         class="htmx-indicator absolute inset-0 rounded-md bg-gray-900/90">
+      <div class="flex h-full w-full items-center justify-center">
+        <div class="animate-spin rounded-full h-4 w-4 border-b-2 border-indigo-400"></div>
+      </div>
+    </div>
+  </div>
+
+  {# Submission failure notice #}
+  <span x-show="error"
+        x-cloak
+        x-transition
+        class="absolute left-0 top-full mt-1 whitespace-nowrap rounded bg-red-600 px-2 py-0.5 text-xs text-white shadow-md z-30">
+    Update failed, try again
+  </span>
+
+  {# Rating picker (teleported so card overflow does not clip it) #}
+  <template x-teleport="body">
+    <div x-show="open"
+         x-cloak
+         @keydown.escape.window="open = false"
+         class="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+      <div @click.outside="open = false"
+           x-transition
+           class="w-[280px] max-w-[90vw] rounded-lg border border-gray-700 bg-[#2a2f35] p-4 shadow-xl">
+        <div class="mb-3 flex items-center justify-between">
+          <h3 class="text-sm font-semibold text-white line-clamp-1">{{ item }}</h3>
+          <button type="button"
+                  @click="open = false"
+                  aria-label="Close"
+                  class="ml-2 text-gray-400 hover:text-white cursor-pointer">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+          </button>
+        </div>
+
+        <p class="mb-2 text-xs text-gray-400">Select a rating (0-10)</p>
+
+        <div class="grid grid-cols-6 gap-1.5">
+          {% get_rating_choices as rating_choices %}
+          {% for rating_value in rating_choices %}
+            <button type="button"
+                    @click="open = false"
+                    hx-post="{% url 'update_media_score' media_type media.id %}"
+                    hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+                    hx-vals='{"score": {{ rating_value }} }'
+                    hx-include="#filter-form"
+                    hx-target="#{{ wrapper_id }}"
+                    hx-swap="outerHTML"
+                    hx-indicator="#{{ spinner_id }}"
+                    hx-on::response-error="error = true; setTimeout(() => error = false, 4000)"
+                    hx-on::send-error="error = true; setTimeout(() => error = false, 4000)"
+                    class="flex items-center justify-center rounded-md py-1.5 text-sm font-medium transition-colors cursor-pointer focus:outline-none {% if media.score == rating_value %}bg-indigo-600 text-white{% else %}bg-[#39404b] text-gray-200 hover:bg-indigo-500 hover:text-white{% endif %}">
+              {{ rating_value }}
+            </button>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </template>
+</div>

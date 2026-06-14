@@ -180,6 +180,18 @@
       </div>
     {% endif %}
 
+    {% if media_list and request.user == target_user %}
+      {# Re-sort the list in place after an inline score edit when sorting by score #}
+      <div id="media-reorder-listener"
+           hx-get="{% url 'medialist' target_user.username media_type %}"
+           hx-trigger="mediaListReorder from:body"
+           hx-target="{{ layout_class }}"
+           hx-swap="innerHTML"
+           hx-include="#filter-form"
+           hx-indicator="#loading-indicator"
+           class="hidden"></div>
+    {% endif %}
+
     <div id="loading-indicator" class="htmx-indicator text-center pt-8">
       <div class="inline-flex justify-center items-center">
         <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-500"></div>

@@ -394,6 +394,27 @@ def update_media_score(request, media_type, instance_id):
         score,
     )
 
+    # Inline edit from the media list: return the refreshed score widget so it
+    # can swap back into place.
+    if request.headers.get("HX-Request"):
+        variant = "table" if request.POST.get("layout") == "table" else "grid"
+        response = render(
+            request,
+            "app/components/score_editor.html",
+            {
+                "media": media,
+                "item": media.item,
+                "media_type": media_type,
+                "variant": variant,
+                "from_grid": variant == "grid",
+            },
+        )
+        # When the list is sorted by score, the item's position changes, so ask
+        # the page to re-fetch the (re-sorted) list.
+        if request.POST.get("sort") == MediaSortChoices.SCORE.value:
+            response["HX-Trigger"] = "mediaListReorder"
+        return response
+
     return JsonResponse(
         {
             "success": True,
