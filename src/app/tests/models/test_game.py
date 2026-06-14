@@ -51,6 +51,23 @@ class GameModel(TestCase):
 
         self.assertEqual(self.game.progress, initial_progress - 30)
 
+    def test_decrease_progress_not_below_zero(self):
+        """Progress should be floored at 0 when decreased by 30 minutes."""
+        cases = [
+            (0, 0),  # already at the floor (the original bug)
+            (15, 0),  # less than one 30-minute step
+            (30, 0),  # exactly one step
+            (60, 30),  # normal decrement
+        ]
+        for start, expected in cases:
+            with self.subTest(start=start):
+                self.game.progress = start
+                self.game.decrease_progress()
+                self.assertEqual(self.game.progress, expected)
+                # The clamp must also be persisted, not just held in memory.
+                self.game.refresh_from_db()
+                self.assertEqual(self.game.progress, expected)
+
     def test_field_tracker(self):
         """Test that the field tracker is tracking changes."""
         # Initially, there should be no changes
