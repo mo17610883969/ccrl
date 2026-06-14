@@ -166,6 +166,7 @@ class Filter:
         self.collapse_sections()
         self.update_css()
         self.update_styling()
+        self.mark_collapsible_snippets()
         self.remove_block_tabs()
 
         # self.main_divs is only populated for the main page of search results
@@ -296,6 +297,102 @@ class Filter:
 
             if GClasses.result_class_a in p_cls:
                 break
+
+    def mark_collapsible_snippets(self) -> None:
+        """Tags each result's description/snippet with a stable class so it can
+        be collapsed to a few lines on small screens. The actual clamping and
+        the expand/collapse toggle are handled by search.css and snippet.js,
+        which only activate on mobile-width viewports, leaving desktop
+        unaffected.
+
+        Returns:
+            None (the soup is modified directly)
+        """
+        if not self.main_divs:
+            return
+
+        for result in self.main_divs.find_all(
+                'div', class_=GClasses.result_class_a):
+            # Only handle leaf result containers. Skip wrappers that contain
+            # nested result blocks so a snippet is never shared across results.
+            if result.find('div', class_=GClasses.result_class_a):
+                continue
+
+            # The title is an <a> that wraps the result's <h3>
+            title_link = next(
+                (a for a in result.find_all('a', href=True) if a.find('h3')),
+                None)
+            if title_link is None:
+                continue
+
+            snippet = self._find_snippet(result, title_link)
+            if snippet is None:
+                continue
+
+            classes = snippet.get('class') or []
+            if 'whoogle-snippet' not in classes:
+                classes.append('whoogle-snippet')
+                snippet['class'] = classes
+
+    def _find_snippet(self, result: Tag, title_link: Tag):
+        """Locates a result's description/snippet element: the text-heaviest
+        block that is neither part of, nor a container of, the title link
+        (which excludes the title itself and the displayed URL/breadcrumb).
+
+        Args:
+            result: The result container element
+            title_link: The result's title <a> element
+
+        Returns:
+            Tag: The snippet element, or None if one could not be found
+        """
+        # Use object identity (id) rather than bs4 equality, which compares by
+        # tag content and could match unrelated elements.
+        title_ancestor_ids = {id(p) for p in title_link.parents}
+        title_node_ids = {id(title_link)}
+        title_node_ids.update(id(d) for d in title_link.descendants)
+
+        best = None
+        best_len = 0
+        for div in result.find_all('div'):
+            div_id = id(div)
+            if div_id in title_ancestor_ids or div_id in title_node_ids:
+                continue
+            if div.find('h3'):
+                continue
+            text = div.get_text(separator=' ', strip=True)
+            if len(text) > best_len:
+                best_len = len(text)
+                best = div
+
+        if best is None:
+            return None
+        return self._narrow_to_text(best)
+
+    @staticmethod
+    def _narrow_to_text(element: Tag) -> Tag:
+        """Descends through single-wrapper divs to the tightest element that
+        still holds essentially all of the snippet text, so the line clamp is
+        applied to the text itself rather than an outer container.
+
+        Args:
+            element: The candidate snippet element
+
+        Returns:
+            Tag: The narrowed snippet element
+        """
+        while True:
+            text_len = len(element.get_text(strip=True))
+            if text_len == 0:
+                return element
+            next_el = None
+            for child in element.find_all('div', recursive=False):
+                if len(child.get_text(strip=True)) >= text_len * 0.95:
+                    next_el = child
+                    break
+            if next_el is None:
+                return element
+            element = next_el
 
     def remove_dark_theme_toggle(self, soup: BeautifulSoup) -> None:
         """Removes stray Dark theme toggle/link fragments that can appear

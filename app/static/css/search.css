@@ -95,3 +95,48 @@ audio {
         margin-bottom: 10px !important
     }
 }
+
+/*
+ * Collapsible result snippets on small screens.
+ *
+ * On mobile (<= 768px) each result's summary is clamped to 3 lines with a
+ * "展开/收起" toggle (added by snippet.js). Clamping is scoped to
+ * `html.whoogle-js` so that, when JavaScript is unavailable, the full summary
+ * is still shown. Desktop layout is left untouched.
+ */
+.whoogle-snippet-toggle {
+    display: none;
+    margin-top: 6px;
+    font-size: 14px;
+    line-height: 1.3;
+    color: #1a73e8;
+    text-decoration: underline;
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+@media (max-width: 768px) {
+    html.whoogle-js .whoogle-snippet {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 3;
+        line-clamp: 3;
+        overflow: hidden;
+    }
+
+    html.whoogle-js .whoogle-snippet.is-expanded {
+        display: block;
+        -webkit-line-clamp: unset;
+        line-clamp: unset;
+        overflow: visible;
+    }
+
+    html.whoogle-js .whoogle-snippet-toggle {
+        display: inline-block;
+    }
+
+    html.whoogle-js .whoogle-snippet-toggle[hidden] {
+        display: none;
+    }
+}
