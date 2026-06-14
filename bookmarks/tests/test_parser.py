@@ -332,3 +332,14 @@ class ParserTestCase(TestCase, ImportTestMixin):
 
         bookmarks = parse(html)
         self.assertEqual(bookmarks[0].href, "https://example.com&center=123")
+
+    def test_strip_whitespace_in_href(self):
+        html = self.render_html(
+            tags_html="""
+        <DT><A HREF=" https://example.com " ADD_DATE="1">Example title</A>
+        <DD>Example description
+        """
+        )
+
+        bookmarks = parse(html)
+        self.assertEqual(bookmarks[0].href, "https://example.com")

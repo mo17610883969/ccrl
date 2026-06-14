@@ -87,6 +87,35 @@ class ImporterTestCase(TestCase, BookmarkFactoryMixin, ImportTestMixin):
         self.assertEqual(len(bookmarks), 4)
         self.assertBookmarksImported(html_tags)
 
+    def test_import_strips_whitespace_in_href(self):
+        # An existing bookmark stored with a clean URL
+        existing = self.setup_bookmark(url="https://example.com")
+
+        # Import the same URL, but with leading/trailing whitespace in the href
+        import_html = self.render_html(
+            tags=[
+                BookmarkHtmlTag(
+                    href=" https://example.com ",
+                    title="Example title",
+                    add_date="1",
+                    last_modified="11",
+                )
+            ]
+        )
+        result = import_netscape_html(import_html, self.get_or_create_test_user())
+
+        self.assertEqual(result.total, 1)
+        self.assertEqual(result.success, 1)
+        self.assertEqual(result.failed, 0)
+
+        # The whitespace URL must be deduplicated against the existing bookmark,
+        # so no duplicate is created and the existing bookmark is updated in place
+        self.assertEqual(Bookmark.objects.count(), 1)
+        bookmark = Bookmark.objects.get()
+        self.assertEqual(bookmark.id, existing.id)
+        self.assertEqual(bookmark.url, "https://example.com")
+        self.assertEqual(bookmark.title, "Example title")
+
     def test_synchronize(self):
         # Initial import
         html_tags = [

@@ -67,7 +67,10 @@ class BookmarkParser(HTMLParser):
             tag_names.remove("linkding:bookmarks.archived")
 
         self.bookmark = NetscapeBookmark(
-            href=self.href,
+            # Strip whitespace from the URL so that import deduplication (which
+            # happens before Bookmark.save normalizes the URL) matches existing
+            # bookmarks stored with the trimmed URL
+            href=self.href.strip(),
             title="",
             description="",
             notes="",
