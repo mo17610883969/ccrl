@@ -9,11 +9,17 @@ from django.urls import reverse
 from django.utils.functional import lazy
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import mixins, routers
-from rest_framework.permissions import BasePermission
+from rest_framework.decorators import api_view, permission_classes, throttle_classes
+from rest_framework.permissions import AllowAny, BasePermission
 from rest_framework.renderers import JSONRenderer
 from rest_framework.viewsets import GenericViewSet
 
 from core.serializers import UserSerializer
+from core.throttles import (
+    AnonReadRateThrottle,
+    UserReadRateThrottle,
+    LoginRateThrottle,
+)
 from users.models import User
 
 
@@ -54,6 +60,13 @@ class UserViewSet(
     permission_classes = [Permission, ]
     serializer_class = UserSerializer
     pagination_class = None
+    # Registration (POST) gets the aggressive login throttle.
+    # Reads still go through the global read throttles.
+    throttle_classes = [
+        AnonReadRateThrottle,
+        UserReadRateThrottle,
+        LoginRateThrottle,
+    ]
 
     def get_queryset(self):
         if self.request.user.is_anonymous:
@@ -61,27 +74,31 @@ class UserViewSet(
         return User.objects.filter(id=self.request.user.id)
 
 
+@api_view(['POST'])
+@permission_classes([AllowAny])
+@throttle_classes([LoginRateThrottle])
 def login_user(request):
-    try:
-        data = json.loads(request.body)
-    except json.JSONDecodeError:
-        return HttpResponseBadRequest()
-    if 'username' not in data:
+    username = request.data.get('username')
+    password = request.data.get('password')
+    if username is None:
         return HttpResponseBadRequest(
-            json.dumps({"username": "this field is required"})
+            json.dumps({"username": "this field is required"}),
+            content_type="application/json",
         )
-    if 'password' not in data:
+    if password is None:
         return HttpResponseBadRequest(
-            json.dumps({"password": "this field is required"})
+            json.dumps({"password": "this field is required"}),
+            content_type="application/json",
         )
     user = authenticate(
         request,
-        username=data['username'],
-        password=data['password']
+        username=username,
+        password=password,
     )
     if not user:
         return HttpResponseBadRequest(
-            json.dumps({"password": "username and password doesn't match"})
+            json.dumps({"password": "username and password doesn't match"}),
+            content_type="application/json",
         )
     login(request, user)
     data = UserSerializer(

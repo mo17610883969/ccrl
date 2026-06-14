@@ -10,11 +10,27 @@ from core import serializers as api
 from core.models import Image, Pin, Board
 from core.permissions import IsOwnerOrReadOnly, OwnerOnlyIfPrivate
 from core.serializers import filter_private_pin, filter_private_board
+from core.throttles import (
+    AnonReadRateThrottle,
+    UserReadRateThrottle,
+    AnonWriteRateThrottle,
+    UserWriteRateThrottle,
+    UploadRateThrottle,
+)
 
 
 class ImageViewSet(mixins.CreateModelMixin, GenericViewSet):
     queryset = Image.objects.all()
     serializer_class = api.ImageSerializer
+    # Image upload gets a stricter dedicated rate on top of the global
+    # read/write throttles inherited from DEFAULT_THROTTLE_CLASSES.
+    throttle_classes = [
+        AnonReadRateThrottle,
+        UserReadRateThrottle,
+        AnonWriteRateThrottle,
+        UserWriteRateThrottle,
+        UploadRateThrottle,
+    ]
 
     def create(self, request, *args, **kwargs):
         return super(ImageViewSet, self).create(request, *args, **kwargs)

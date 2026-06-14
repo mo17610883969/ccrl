@@ -151,6 +151,28 @@ IMAGE_AUTO_DELETE = True
 
 DRF_URL_FIELD_NAME = "resource_link"
 
+# ---------------------------------------------------------------------------
+# Rate-limiting (DRF throttling)
+# ---------------------------------------------------------------------------
+# All rates are strings of the form "<number>/<period>" where period is one
+# of "second", "minute", "hour", or "day".  Set a rate to None to disable
+# that particular throttle scope.
+#
+# Anonymous read  – unauthenticated GET/HEAD/OPTIONS on all API endpoints.
+# User read       – authenticated GET/HEAD/OPTIONS.
+# Anonymous write – unauthenticated POST/PUT/PATCH/DELETE (e.g. public mode).
+# User write      – authenticated writes (create/update/delete pins, boards).
+# Upload          – image uploads (POST /api/v2/images/).
+# Login           – login and registration (POST /api/v2/profile/users/ and
+#                   POST /api/v2/profile/login/).  Kept aggressive to slow
+#                   brute-force attempts.
+PINRY_ANON_READ_RATE   = '100/hour'
+PINRY_USER_READ_RATE   = '1000/hour'
+PINRY_ANON_WRITE_RATE  = '20/hour'
+PINRY_USER_WRITE_RATE  = '100/hour'
+PINRY_UPLOAD_RATE      = '20/hour'
+PINRY_LOGIN_RATE       = '10/hour'
+
 REST_FRAMEWORK = {
     # Use Django's standard `django.contrib.auth` permissions,
     # or allow read-only access for unauthenticated users.
@@ -168,5 +190,19 @@ REST_FRAMEWORK = {
         'rest_framework.authentication.BasicAuthentication',
         'rest_framework.authentication.TokenAuthentication',
         'rest_framework.authentication.SessionAuthentication',
-    ]
+    ],
+    'DEFAULT_THROTTLE_CLASSES': [
+        'core.throttles.AnonReadRateThrottle',
+        'core.throttles.UserReadRateThrottle',
+        'core.throttles.AnonWriteRateThrottle',
+        'core.throttles.UserWriteRateThrottle',
+    ],
+    'DEFAULT_THROTTLE_RATES': {
+        'anon_read':  PINRY_ANON_READ_RATE,
+        'user_read':  PINRY_USER_READ_RATE,
+        'anon_write': PINRY_ANON_WRITE_RATE,
+        'user_write': PINRY_USER_WRITE_RATE,
+        'upload':     PINRY_UPLOAD_RATE,
+        'login':      PINRY_LOGIN_RATE,
+    },
 }
