@@ -7,7 +7,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_not_required
 from django.core.cache import cache
 from django.core.paginator import Paginator
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from django.db.models import prefetch_related_objects
 from django.http import Http404, HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -671,8 +671,16 @@ def episode_save(request):
         logger.error("Form validation failed: %s", form.errors)
         return HttpResponseBadRequest("Invalid form data")
 
+    related_season = _get_or_create_season(request, media_id, source, season_number)
+    related_season.watch(episode_number, form.cleaned_data["end_date"])
+
+    return helpers.redirect_back(request)
+
+
+def _get_or_create_season(request, media_id, source, season_number):
+    """Return the user's season instance, creating it if it doesn't exist."""
     try:
-        related_season = Season.objects.get(
+        return Season.objects.get(
             item__media_id=media_id,
             item__source=source,
             item__season_number=season_number,
@@ -698,7 +706,7 @@ def episode_save(request):
                 "image": season_metadata["image"],
             },
         )
-        related_season = Season.objects.create(
+        season = Season.objects.create(
             item=item,
             user=request.user,
             score=None,
@@ -706,11 +714,85 @@ def episode_save(request):
             notes="",
         )
 
-        logger.info("%s did not exist, it was created successfully.", related_season)
+        logger.info("%s did not exist, it was created successfully.", season)
+        return season
 
-    related_season.watch(episode_number, form.cleaned_data["end_date"])
 
-    return helpers.redirect_back(request)
+@require_POST
+def episode_bulk_save(request):
+    """Mark several episodes of a season as watched in a single request."""
+    media_id = request.POST["media_id"]
+    season_number = int(request.POST["season_number"])
+    source = request.POST["source"]
+
+    # Deduplicate the submitted episode numbers while preserving order.
+    seen = set()
+    episode_numbers = []
+    for raw_number in request.POST.getlist("episode_numbers"):
+        number = int(raw_number)
+        if number not in seen:
+            seen.add(number)
+            episode_numbers.append(number)
+
+    if episode_numbers:
+        # Wrap every watch in a single transaction so the bulk action is
+        # all-or-nothing: if any episode fails, none of them are recorded.
+        end_date = timezone.now().replace(second=0, microsecond=0)
+        with transaction.atomic():
+            season = _get_or_create_season(request, media_id, source, season_number)
+            for number in episode_numbers:
+                season.watch(number, end_date)
+
+        count = len(episode_numbers)
+        episode_label = "episode" if count == 1 else "episodes"
+        messages.success(request, f"Marked {count} {episode_label} as watched.")
+    else:
+        season = Season.objects.filter(
+            item__media_id=media_id,
+            item__source=source,
+            item__season_number=season_number,
+            item__episode_number=None,
+            user=request.user,
+        ).first()
+        messages.error(request, "No episodes selected.")
+
+    return _render_season_episode_list(
+        request,
+        media_id,
+        source,
+        season_number,
+        season,
+    )
+
+
+def _render_season_episode_list(request, media_id, source, season_number, season):
+    """Render the season episode list partial with an OOB messages swap."""
+    tv_with_seasons_metadata = services.get_media_metadata(
+        "tv_with_seasons",
+        media_id,
+        source,
+        [season_number],
+    )
+    season_metadata = tv_with_seasons_metadata[f"season/{season_number}"]
+    episodes_in_db = season.episodes.all() if season else []
+
+    if source == Sources.MANUAL.value:
+        season_metadata["episodes"] = manual.process_episodes(
+            season_metadata,
+            episodes_in_db,
+        )
+    else:
+        season_metadata["episodes"] = tmdb.process_episodes(
+            season_metadata,
+            episodes_in_db,
+        )
+
+    context = {
+        "media": season_metadata,
+        "media_type": MediaTypes.SEASON.value,
+        "current_instance": season,
+    }
+    return render(request, "app/components/episodes_list_oob.html", context)
 
 
 @require_http_methods(["GET", "POST"])
