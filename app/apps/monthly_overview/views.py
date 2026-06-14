@@ -168,6 +168,12 @@ def monthly_summary(request, month: int, year: int):
 
     percentages = calculate_percentage_distribution(data)
 
+    # Get billing cycle start day from user settings (default 1 = calendar month)
+    try:
+        billing_cycle_start_day = request.user.settings.billing_cycle_start_day
+    except Exception:
+        billing_cycle_start_day = 1
+
     context = {
         "income_current": remove_falsey_entries(data, "income_current"),
         "income_projected": remove_falsey_entries(data, "income_projected"),
@@ -177,8 +183,12 @@ def monthly_summary(request, month: int, year: int):
         "total_final": remove_falsey_entries(data, "total_final"),
         "total_projected": remove_falsey_entries(data, "total_projected"),
         "daily_spending_allowance": calculate_daily_allowance_currency(
-            currency_totals=data, month=month, year=year
+            currency_totals=data,
+            month=month,
+            year=year,
+            billing_cycle_start_day=billing_cycle_start_day,
         ),
+        "billing_cycle_start_day": billing_cycle_start_day,
         "percentages": percentages,
         "has_active_filter": has_active_filter,
     }

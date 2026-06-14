@@ -518,6 +518,15 @@ class UserSettings(models.Model):
         blank=True,
         null=True,
     )
+    billing_cycle_start_day = models.PositiveIntegerField(
+        default=1,
+        validators=[MinValueValidator(1), MaxValueValidator(28)],
+        verbose_name=_("Billing cycle start day"),
+        help_text=_(
+            "Day of the month the billing cycle starts on (1-28). "
+            "Set to 1 for a standard calendar month."
+        ),
+    )
 
     def __str__(self):
         return f"{self.user.email}'s settings"

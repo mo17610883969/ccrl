@@ -138,6 +138,7 @@ class UserSettingsForm(forms.ModelForm):
             "number_format",
             "volume",
             "default_account",
+            "billing_cycle_start_day",
         ]
         widgets = {
             "default_account": TomSelect(clear_button=False, group_by="group"),
@@ -163,6 +164,7 @@ class UserSettingsForm(forms.ModelForm):
             HTML('<hr class="hr my-3" />'),
             "start_page",
             "default_account",
+            "billing_cycle_start_day",
             HTML('<hr class="hr my-3" />'),
             "volume",
             FormActions(

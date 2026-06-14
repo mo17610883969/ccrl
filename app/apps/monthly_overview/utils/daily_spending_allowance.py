@@ -1,11 +1,15 @@
 from decimal import Decimal
 from django.utils import timezone
-from calendar import monthrange
 
-from apps.common.functions.dates import remaining_days_in_month
+from apps.common.functions.dates import (
+    remaining_days_in_month,
+    remaining_days_in_billing_cycle,
+)
 
 
-def calculate_daily_allowance_currency(currency_totals, month=None, year=None):
+def calculate_daily_allowance_currency(
+    currency_totals, month=None, year=None, billing_cycle_start_day=1
+):
     """
     Calculate daily spending allowance based on currency totals.
 
@@ -13,9 +17,11 @@ def calculate_daily_allowance_currency(currency_totals, month=None, year=None):
         currency_totals (dict): Result from calculate_currency_totals function
         month (int, optional): Month to calculate for. Defaults to current month.
         year (int, optional): Year to calculate for. Defaults to current year.
+        billing_cycle_start_day (int): Day of month the billing cycle starts on
+            (1-28). Defaults to 1, which means the natural calendar month.
 
     Returns:
-        dict: Daily allowance per currency, or empty dict if not current month
+        dict: Daily allowance per currency, or empty dict if not current period
     """
     # If month/year not provided, use current date
     current_date = timezone.localdate(timezone.now())
@@ -28,11 +34,16 @@ def calculate_daily_allowance_currency(currency_totals, month=None, year=None):
     if current_date.month != month or current_date.year != year:
         return {}
 
-    # Calculate remaining days in month
-    _, days_in_month = monthrange(year, month)
-    remaining_days = remaining_days_in_month(
-        current_date=current_date, month=month, year=year
-    )
+    # Calculate remaining days — use billing cycle if start_day != 1
+    if billing_cycle_start_day and billing_cycle_start_day != 1:
+        remaining_days = remaining_days_in_billing_cycle(
+            current_date=current_date,
+            billing_cycle_start_day=billing_cycle_start_day,
+        )
+    else:
+        remaining_days = remaining_days_in_month(
+            current_date=current_date, month=month, year=year
+        )
 
     # Calculate daily allowance for each currency
     result = {}
