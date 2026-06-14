@@ -27,6 +27,9 @@
                                 value="{{ clean_query(query) }}"
                                 dir="auto">
                         <input id="search-reset" type="reset" value="x">
+                        <button type="button" id="copy-link-btn" class="copy-link-btn" title="Copy search link" aria-label="Copy search link">
+                            <span class="copy-link-icon">🔗</span>
+                        </button>
                         <input name="tbm" value="{{ search_type }}" style="display: none">
                         <input name="country" value="{{ config.country }}" style="display: none;">
                         <input type="submit" style="display: none;">
@@ -87,6 +90,9 @@
                                 type="text"
                                 value="{{ clean_query(query) }}"
                                 dir="auto">
+                        <button type="button" id="copy-link-btn" class="copy-link-btn" title="Copy search link" aria-label="Copy search link">
+                            <span class="copy-link-icon">🔗</span>
+                        </button>
                         <input name="tbm" value="{{ search_type }}" style="display: none">
                         <input name="country" value="{{ config.country }}" style="display: none;">
                         <input name="tbs" value="{{ config.tbs }}" style="display: none;">
@@ -154,6 +160,9 @@
         </select>
     </div>
 </div>
+
+<!-- Copy link toast notification -->
+<div id="copy-toast" class="copy-toast" role="status" aria-live="polite">Copied!</div>
 
 {% if bundle_static() %}
 <script src="/{{ cb_url('bundle.js') }}" defer></script>

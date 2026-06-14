@@ -7,6 +7,59 @@ document.addEventListener("DOMContentLoaded", () => {
     const arrowKeys = [37, 38, 39, 40];
     let searchValue = searchBar.value;
 
+    // ── Copy search link button ──
+    const copyLinkBtn = document.getElementById("copy-link-btn");
+    const copyToast = document.getElementById("copy-toast");
+    let toastTimer = null;
+
+    function showToast(message) {
+        if (!copyToast) return;
+        copyToast.textContent = message || "Copied!";
+        copyToast.classList.add("show");
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+            copyToast.classList.remove("show");
+        }, 1500);
+    }
+
+    function fallbackCopy(text) {
+        const textarea = document.createElement("textarea");
+        textarea.value = text;
+        // Prevent scrolling to bottom
+        textarea.style.position = "fixed";
+        textarea.style.left = "-9999px";
+        textarea.style.top = "-9999px";
+        textarea.style.opacity = "0";
+        document.body.appendChild(textarea);
+        textarea.focus();
+        textarea.select();
+        try {
+            document.execCommand("copy");
+            showToast("Copied!");
+        } catch (err) {
+            showToast("Copy failed");
+        }
+        document.body.removeChild(textarea);
+    }
+
+    function copyCurrentUrl() {
+        const url = window.location.href;
+        // Modern Clipboard API (requires HTTPS + user gesture in most browsers)
+        if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(url).then(
+                () => showToast("Copied!"),
+                () => fallbackCopy(url)
+            );
+        } else {
+            // Fallback for HTTP or older browsers
+            fallbackCopy(url);
+        }
+    }
+
+    if (copyLinkBtn) {
+        copyLinkBtn.addEventListener("click", copyCurrentUrl);
+    }
+
     countrySelect.onchange = () => {
         let str = window.location.href;
         n = str.lastIndexOf("/search");

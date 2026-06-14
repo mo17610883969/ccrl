@@ -220,3 +220,16 @@ path {
 .desktop-header, .mobile-header {
     background-color: var(--whoogle-dark-result-bg) !important;
 }
+
+.copy-link-btn:hover {
+    background-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+.copy-link-btn:active {
+    background-color: rgba(255, 255, 255, 0.2) !important;
+}
+
+.copy-toast {
+    background-color: #e0e0e0 !important;
+    color: #101020 !important;
+}
