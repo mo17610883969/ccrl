@@ -19,6 +19,11 @@ class ExtraCartRow(serializers.Serializer):
         help_text="The price difference, if applied.",
     )
 
+    display_text = serializers.CharField(
+        read_only=True,
+        help_text="An optional, possibly HTML, descriptive text shown next to this row.",
+    )
+
 
 class ExtraCartRowList(serializers.Serializer):
     """

@@ -1,3 +1,4 @@
+from django.utils.safestring import mark_safe
 from django.utils.translation import gettext_lazy as _
 
 from shop.conf import app_settings
@@ -24,8 +25,20 @@ class CartIncludeTaxModifier(BaseCartModifier):
             'label': _("plus {}% VAT").format(app_settings.VALUE_ADDED_TAX),
             'amount': amount,
         }
+        display_text = self.get_extra_display_text(cart, instance)
+        if display_text is not None:
+            instance['display_text'] = display_text
         cart.extra_rows[self.identifier] = ExtraCartRow(instance)
         cart.total += amount
+
+    def get_extra_display_text(self, cart, extra_row):
+        """
+        Return an HTML snippet pointing the customer to detailed information about the
+        applied value added tax.
+        """
+        return mark_safe(
+            _('incl. <a href="/vat-info">{}% VAT</a>').format(app_settings.VALUE_ADDED_TAX)
+        )
 
 
 class CartExcludedTaxModifier(BaseCartModifier):

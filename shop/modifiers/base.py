@@ -130,4 +130,31 @@ class BaseCartModifier:
 
         This allows to add an additional row description to the cart.
         This method optionally utilizes `cart.subtotal` and/or modifies the amount in `cart.total`.
+
+        The default implementation does not change any amount. It does however invoke
+        `get_extra_display_text` and, if that hook returns a value, adds an `ExtraCartRow`
+        carrying only that (possibly HTML) display text.
         """
+        from shop.serializers.cart import ExtraCartRow
+
+        extra_row = {}
+        display_text = self.get_extra_display_text(cart, extra_row)
+        if display_text is not None:
+            extra_row['display_text'] = display_text
+            cart.extra_rows[self.identifier] = ExtraCartRow(extra_row)
+
+    def get_extra_display_text(self, cart, extra_row):
+        """
+        Optionally return a descriptive text for the `ExtraCartRow` added by `add_extra_cart_row`.
+
+        Override this method to display rich text (for instance a hyperlink) alongside the row's
+        label and amount. Since the returned value may contain HTML, it should be wrapped with
+        `django.utils.safestring.mark_safe`.
+
+        :param cart: The cart object.
+
+        :param extra_row: The (partially built) extra row data this text belongs to.
+
+        Returns ``None`` by default, meaning that no display text is added.
+        """
+        return None
