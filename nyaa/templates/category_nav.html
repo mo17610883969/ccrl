@@ -1,0 +1,35 @@
+{# Category quick-navigation: lists all main categories and their subcategories,
+   linking to the current view filtered by that category. Reuses the
+   category_id_map / category_name / modify_query template globals. #}
+{% set current_cat = search.category if search is defined else '0_0' %}
+{% set cat_map = category_id_map() %}
+<div class="panel panel-default category-nav">
+	<div class="panel-heading">
+		<h3 class="panel-title">Categories</h3>
+	</div>
+	<div class="panel-body">
+		<div class="category-nav-row">
+			<a class="btn btn-sm {{ 'btn-primary' if current_cat == '0_0' else 'btn-default' }}" href="{{ modify_query(c='0_0') }}" title="All categories">
+				<strong>All categories</strong>
+			</a>
+		</div>
+		{% for cat_id, cat_names in cat_map.items() if cat_names|length == 1 %}
+		{% set main_prefix = cat_id.split('_')[0] %}
+		<div class="category-nav-row">
+			<a class="btn btn-sm {{ 'btn-primary' if current_cat == cat_id else 'btn-default' }}" href="{{ modify_query(c=cat_id) }}" title="{{ category_name(cat_id) }}">
+				<strong>{{ category_name(cat_id) }}</strong>
+			</a>
+			{% for sub_id, sub_names in cat_map.items() if sub_names|length == 2 and sub_id.split('_')[0] == main_prefix %}
+			<a class="btn btn-xs {{ 'btn-primary' if current_cat == sub_id else 'btn-default' }}" href="{{ modify_query(c=sub_id) }}" title="{{ category_name(sub_id) }}">
+				{{ sub_names[1] }}
+			</a>
+			{% endfor %}
+		</div>
+		{% endfor %}
+	</div>
+</div>
+<style>
+	.category-nav-row { margin-bottom: 8px; }
+	.category-nav-row:last-child { margin-bottom: 0; }
+	.category-nav-row .btn { margin: 0 3px 4px 0; }
+</style>

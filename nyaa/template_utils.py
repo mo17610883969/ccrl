@@ -97,6 +97,13 @@ def category_name(cat_id):
     return ' - '.join(get_category_id_map().get(cat_id, ['???']))
 
 
+@bp.app_template_global()
+def category_id_map():
+    """ Exposes the category id -> name-list map to templates, eg. for building
+        category navigation. See backend.get_category_id_map for the structure. """
+    return get_category_id_map()
+
+
 # ######################### TEMPLATE FILTERS #########################
 
 @bp.app_template_filter('utc_time')
