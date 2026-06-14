@@ -33,7 +33,7 @@
   </div>
 
   <div class="row g-3 g-3">
-    <div class="col-12 lg:col-6">
+    <div class="col-12 lg:col-6 flex flex-col gap-3">
       <div class="card bg-base-100 shadow">
         <div class="card-body overflow-x-auto">
           {% spaceless %}
@@ -121,6 +121,68 @@
           {% endif %}
         </div>
       </div>
+      <div class="card bg-base-100 shadow">
+        <div class="card-body overflow-x-auto">
+          {% spaceless %}
+            <div class="card-title text-xl">{% trans "Sells" %}</div>
+          {% endspaceless %}
+
+          {% if sells_data %}
+            <div class="overflow-x-auto">
+              <table class="table table-zebra">
+                <thead>
+                <tr>
+                  <th>{% trans "Date" %}</th>
+                  <th>{% trans "Amount Sold" %}</th>
+                  <th>{% trans "Unit Price" %}</th>
+                  <th>{% trans "Proceeds" %}</th>
+                  <th>{% trans "Realized P/L" %}</th>
+                </tr>
+                </thead>
+                <tbody>
+                {% for item in sells_data %}
+                  <tr>
+                    <td>{{ item.sell.date|date:"SHORT_DATE_FORMAT" }}</td>
+                    <td>
+                      <c-amount.display
+                          :amount="item.sell.amount_sold"
+                          :prefix="strategy.target_currency.prefix"
+                          :suffix="strategy.target_currency.suffix"
+                          :decimal_places="strategy.target_currency.decimal_places"></c-amount.display>
+                    </td>
+                    <td>
+                      <c-amount.display
+                          :amount="item.sell.unit_price"
+                          :prefix="strategy.payment_currency.prefix"
+                          :suffix="strategy.payment_currency.suffix"
+                          :decimal_places="strategy.payment_currency.decimal_places"></c-amount.display>
+                    </td>
+                    <td>
+                      <c-amount.display
+                          :amount="item.proceeds"
+                          :prefix="strategy.payment_currency.prefix"
+                          :suffix="strategy.payment_currency.suffix"
+                          :decimal_places="strategy.payment_currency.decimal_places"></c-amount.display>
+                    </td>
+                    <td class="{% if item.profit_loss >= 0 %}text-success{% else %}text-error{% endif %}">
+                      <c-amount.display
+                          :amount="item.profit_loss"
+                          :prefix="strategy.payment_currency.prefix"
+                          :suffix="strategy.payment_currency.suffix"
+                          :decimal_places="strategy.payment_currency.decimal_places"></c-amount.display>
+                    </td>
+                  </tr>
+                {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% else %}
+            <c-msg.empty
+                title="{% translate 'No sells for this DCA' %}"
+                subtitle="{% translate "Record a sell to see realized P/L" %}" remove-padding></c-msg.empty>
+          {% endif %}
+        </div>
+      </div>
     </div>
     <div class="col-12 lg:col-6 flex flex-col gap-3">
       <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
@@ -203,6 +265,37 @@
               <div
                   class="text-base-content {% if strategy.total_profit_loss >= 0 %}text-success{% else %}text-error{% endif %}">
                 {{ strategy.total_profit_loss_percentage|floatformat:2 }}%
+              </div>
+            </div>
+          </div>
+        </div>
+        <div>
+          <div class="card bg-base-100 shadow h-full">
+            <div class="card-body">
+              <h5 class="card-title">{% trans "Realized P/L" %}</h5>
+              <div
+                  class="text-base-content {% if realized_profit_loss >= 0 %}text-success{% else %}text-error{% endif %}">
+                <c-amount.display
+                    :amount="realized_profit_loss"
+                    :prefix="strategy.payment_currency.prefix"
+                    :suffix="strategy.payment_currency.suffix"
+                    :decimal_places="strategy.payment_currency.decimal_places">
+                </c-amount.display>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div>
+          <div class="card bg-base-100 shadow h-full">
+            <div class="card-body">
+              <h5 class="card-title">{% trans "Remaining Holdings" %}</h5>
+              <div class="text-base-content">
+                <c-amount.display
+                    :amount="remaining_holdings"
+                    :prefix="strategy.target_currency.prefix"
+                    :suffix="strategy.target_currency.suffix"
+                    :decimal_places="strategy.target_currency.decimal_places">
+                </c-amount.display>
               </div>
             </div>
           </div>

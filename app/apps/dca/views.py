@@ -214,6 +214,10 @@ def strategy_detail(request, strategy_id):
     ]
     entries_data.reverse()
 
+    # FIFO realized P/L: computed once, then split across the context below.
+    fifo = strategy._calculate_fifo()
+    sells_data = list(reversed(fifo["sells"]))
+
     context = {
         "strategy": strategy,
         "entries": entries,
@@ -221,6 +225,11 @@ def strategy_detail(request, strategy_id):
         "monthly_data": monthly_data,
         "investment_frequency": strategy.investment_frequency_data(),
         "price_comparison_data": strategy.price_comparison_data(),
+        "sells_data": sells_data,
+        "realized_profit_loss": fifo["realized_pl"],
+        "remaining_holdings": fifo["remaining_units"],
+        "remaining_cost_basis": fifo["remaining_cost_basis"],
+        "total_sold": strategy.total_sold(),
     }
 
     return render(request, "dca/fragments/strategy/details.html", context)
