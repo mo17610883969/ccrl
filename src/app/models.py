@@ -947,7 +947,7 @@ class Media(models.Model):
 
     def decrease_progress(self):
         """Decrease the progress of the media by one."""
-        self.progress -= 1
+        self.progress = max(0, self.progress - 1)
         self.save()
         logger.info("Decreased progress of %s to %s", self, self.progress)
 
@@ -1904,7 +1904,7 @@ class Game(Media):
 
     def decrease_progress(self):
         """Decrease the progress of the media by 30 minutes."""
-        self.progress -= 30
+        self.progress = max(0, self.progress - 30)
         self.save()
         logger.info("Changed playtime of %s to %s", self, self.formatted_progress)
 

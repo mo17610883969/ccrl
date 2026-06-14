@@ -75,3 +75,49 @@ class GameModel(TestCase):
         self.game.decrease_progress()
 
         self.assertEqual(self.game.progress, 90)
+
+    def test_decrease_progress_at_zero_stays_zero(self):
+        """Test that decreasing progress at 0 does not go negative."""
+        self.game.progress = 0
+        self.game.save()
+
+        self.game.decrease_progress()
+
+        self.assertEqual(self.game.progress, 0)
+
+    def test_decrease_progress_at_15_clamps_to_zero(self):
+        """Test that decreasing progress at 15 clamps to 0 instead of -15."""
+        self.game.progress = 15
+        self.game.save()
+
+        self.game.decrease_progress()
+
+        self.assertEqual(self.game.progress, 0)
+
+    def test_decrease_progress_at_30_goes_to_zero(self):
+        """Test that decreasing progress at exactly 30 results in 0."""
+        self.game.progress = 30
+        self.game.save()
+
+        self.game.decrease_progress()
+
+        self.assertEqual(self.game.progress, 0)
+
+    def test_decrease_progress_at_60_goes_to_30(self):
+        """Test that decreasing progress at 60 results in 30."""
+        self.game.progress = 60
+        self.game.save()
+
+        self.game.decrease_progress()
+
+        self.assertEqual(self.game.progress, 30)
+
+    def test_repeated_decrease_never_negative(self):
+        """Test that repeatedly decreasing progress never goes below 0."""
+        self.game.progress = 30
+        self.game.save()
+
+        for _ in range(10):
+            self.game.decrease_progress()
+
+        self.assertEqual(self.game.progress, 0)
