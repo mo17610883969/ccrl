@@ -5,7 +5,12 @@ from django.utils import timezone
 
 from bookmarks.models import Bookmark, Tag, parse_tag_string
 from bookmarks.services import tasks
-from bookmarks.services.importer import ImportOptions, import_netscape_html
+from bookmarks.services.importer import (
+    ImportOptions,
+    _create_missing_tags,
+    import_netscape_html,
+)
+from bookmarks.services.parser import NetscapeBookmark
 from bookmarks.tests.helpers import (
     BookmarkFactoryMixin,
     BookmarkHtmlTag,
@@ -539,3 +544,95 @@ class ImporterTestCase(TestCase, BookmarkFactoryMixin, ImportTestMixin):
             import_netscape_html(test_html, user)
 
             mock_schedule_bookmarks_without_previews.assert_called_once_with(user)
+
+    def test_create_missing_tags_strips_whitespace(self):
+        user = self.get_or_create_test_user()
+        netscape_bookmarks = [
+            NetscapeBookmark(
+                href="https://example.com/1",
+                title="",
+                description="",
+                notes="",
+                date_added="",
+                date_modified="",
+                tag_names=[" python"],
+                to_read=False,
+                private=True,
+                archived=False,
+            ),
+            NetscapeBookmark(
+                href="https://example.com/2",
+                title="",
+                description="",
+                notes="",
+                date_added="",
+                date_modified="",
+                tag_names=["python "],
+                to_read=False,
+                private=True,
+                archived=False,
+            ),
+            NetscapeBookmark(
+                href="https://example.com/3",
+                title="",
+                description="",
+                notes="",
+                date_added="",
+                date_modified="",
+                tag_names=["python"],
+                to_read=False,
+                private=True,
+                archived=False,
+            ),
+        ]
+        _create_missing_tags(netscape_bookmarks, user)
+
+        tags = Tag.objects.all()
+        self.assertEqual(tags.count(), 1)
+        self.assertEqual(tags[0].name, "python")
+
+    def test_create_missing_tags_normalizes_case(self):
+        user = self.get_or_create_test_user()
+        netscape_bookmarks = [
+            NetscapeBookmark(
+                href="https://example.com/1",
+                title="",
+                description="",
+                notes="",
+                date_added="",
+                date_modified="",
+                tag_names=["Python"],
+                to_read=False,
+                private=True,
+                archived=False,
+            ),
+            NetscapeBookmark(
+                href="https://example.com/2",
+                title="",
+                description="",
+                notes="",
+                date_added="",
+                date_modified="",
+                tag_names=["PYTHON"],
+                to_read=False,
+                private=True,
+                archived=False,
+            ),
+            NetscapeBookmark(
+                href="https://example.com/3",
+                title="",
+                description="",
+                notes="",
+                date_added="",
+                date_modified="",
+                tag_names=["python"],
+                to_read=False,
+                private=True,
+                archived=False,
+            ),
+        ]
+        _create_missing_tags(netscape_bookmarks, user)
+
+        tags = Tag.objects.all()
+        self.assertEqual(tags.count(), 1)
+        self.assertEqual(tags[0].name, "python")

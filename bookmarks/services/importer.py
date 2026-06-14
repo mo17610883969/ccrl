@@ -98,6 +98,10 @@ def _create_missing_tags(netscape_bookmarks: list[NetscapeBookmark], user: User)
 
     for netscape_bookmark in netscape_bookmarks:
         for tag_name in netscape_bookmark.tag_names:
+            # Normalize tag names: strip leading/trailing whitespace and lowercase
+            # to prevent duplicate tags that differ only by case or surrounding spaces
+            tag_name = tag_name.strip().lower()
+
             # Skip tag names that exceed the maximum allowed length
             if len(tag_name) > 64:
                 logger.warning(
