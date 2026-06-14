@@ -82,7 +82,11 @@ class ProductSerializer(serializers.ModelSerializer):
         # when rendering emails, we require an absolute URI, so that media can be accessed from
         # the mail client
         absolute_base_uri = request.build_absolute_uri('/').rstrip('/')
-        context = {'product': product, 'ABSOLUTE_BASE_URI': absolute_base_uri}
+        context = {
+            'product': product,
+            'ABSOLUTE_BASE_URI': absolute_base_uri,
+            'FALLBACK_PRODUCT_IMAGE': app_settings.SHOP_FALLBACK_PRODUCT_IMAGE,
+        }
         content = strip_spaces_between_tags(template.render(context, request).strip())
         cache.set(cache_key, content, app_settings.CACHE_DURATIONS['product_html_snippet'])
         return mark_safe(content)

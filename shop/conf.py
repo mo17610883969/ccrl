@@ -288,6 +288,23 @@ class DefaultSettings:
         return result
 
     @property
+    def SHOP_FALLBACK_PRODUCT_IMAGE(self):
+        """
+        Static path to a fallback product image, used when a product's own image field
+        is empty.  The value is injected into the product summary template context as
+        ``FALLBACK_PRODUCT_IMAGE`` so that templates can render a placeholder::
+
+            {% if not product.image and FALLBACK_PRODUCT_IMAGE %}
+                <img src="{% static FALLBACK_PRODUCT_IMAGE %}" alt="" />
+            {% endif %}
+
+        Set to a path relative to the static-files root, e.g. ``'shop/img/fallback-product.svg'``.
+
+        Defaults to ``None`` (no fallback image).
+        """
+        return self._setting('SHOP_FALLBACK_PRODUCT_IMAGE', None)
+
+    @property
     def SHOP_DIALOG_FORMS(self):
         """
         Specify a list of dialog forms available in our :class:`shop.views.checkout.CheckoutViewSet`.
