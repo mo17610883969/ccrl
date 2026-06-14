@@ -120,6 +120,9 @@ class ProductListView(generics.ListAPIView):
     pagination_class = ProductListPagination
     redirect_to_lonely_product = False
 
+    # Whitelist of accepted sorting values. Subclasses may extend this.
+    sorting_choices = ('default', 'newest', 'name_asc', 'name_desc')
+
     def get(self, request, *args, **kwargs):
         if self.redirect_to_lonely_product and self.get_queryset().count() == 1:
             redirect_to = self.get_queryset().first().get_absolute_url()
@@ -134,10 +137,27 @@ class ProductListView(generics.ListAPIView):
     def get_queryset(self):
         qs = self.product_model.objects.filter(self.limit_choices_to, active=True)
         # restrict queryset by language
-        if hasattr(self.product_model, 'translations'):
+        has_translations = hasattr(self.product_model, 'translations')
+        if has_translations:
             language = get_language_from_request(self.request)
             qs = qs.prefetch_related('translations').filter(translations__language_code=language)
         qs = qs.select_related('polymorphic_ctype')
+
+        # apply sorting from query parameter (whitelist-validated)
+        sorting = self.request.GET.get('sorting', 'default')
+        if sorting not in self.sorting_choices:
+            sorting = 'default'
+
+        if sorting == 'newest':
+            qs = qs.order_by('-created_at')
+        elif sorting == 'name_asc':
+            name_field = 'translations__product_name' if has_translations else 'product_name'
+            qs = qs.order_by(name_field)
+        elif sorting == 'name_desc':
+            name_field = 'translations__product_name' if has_translations else 'product_name'
+            qs = qs.order_by('-' + name_field)
+        # 'default' → no explicit ordering; rely on database/model default
+
         return qs
 
 

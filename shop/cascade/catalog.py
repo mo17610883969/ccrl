@@ -21,22 +21,39 @@ else:
 
 
 class ShopCatalogPluginForm(EntangledModelFormMixin):
-    CHOICES = [
+    PAGINATION_CHOICES = [
         ('paginator', _("Use Paginator")),
         ('manual', _("Manual Infinite")),
         ('auto', _("Auto Infinite")),
     ]
 
+    SORTING_CHOICES = [
+        ('default', _("Default")),
+        ('newest', _("Newest first")),
+        ('name_asc', _("Name A-Z")),
+        ('name_desc', _("Name Z-A")),
+    ]
+
     pagination = fields.ChoiceField(
-        choices=CHOICES,
+        choices=PAGINATION_CHOICES,
         widget=widgets.RadioSelect,
         label=_("Pagination"),
         initial='paginator',
         help_text=_("Shall the product list view use a paginator or scroll infinitely?"),
     )
 
+    sorting = fields.ChoiceField(
+        choices=SORTING_CHOICES,
+        widget=widgets.Select,
+        label=_("Sorting"),
+        initial='default',
+        required=False,
+        help_text=_("How should the products be sorted? Price sorting is not available because "
+                    "price is computed at runtime and not stored in the database."),
+    )
+
     class Meta:
-        entangled_fields = {'glossary': ['pagination']}
+        entangled_fields = {'glossary': ['pagination', 'sorting']}
 
 
 class ShopCatalogPlugin(ShopPluginBase):
@@ -58,14 +75,22 @@ class ShopCatalogPlugin(ShopPluginBase):
 
     def render(self, context, instance, placeholder):
         context['pagination'] = instance.glossary.get('pagination', 'paginator')
+        context['sorting'] = instance.glossary.get('sorting', 'default')
         return context
 
     @classmethod
     def get_identifier(cls, obj):
         pagination = obj.glossary.get('pagination')
+        sorting = obj.glossary.get('sorting', 'default')
         if pagination == 'paginator':
-            return gettext("Manual Pagination")
-        return gettext("Infinite Scroll")
+            result = gettext("Manual Pagination")
+        else:
+            result = gettext("Infinite Scroll")
+        if sorting != 'default':
+            sorting_labels = dict(ShopCatalogPluginForm.SORTING_CHOICES)
+            sorting_label = sorting_labels.get(sorting, sorting)
+            result = "{}, {}".format(result, sorting_label)
+        return result
 
 plugin_pool.register_plugin(ShopCatalogPlugin)
 
