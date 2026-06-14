@@ -310,7 +310,6 @@ class BaseOrder(models.Model, metaclass=WorkflowMixinMetaclass):
         """
         for order_item in self.items.all():
             extra = dict(order_item.extra)
-            extra.pop('rows', None)
             extra.update(product_code=order_item.product_code)
             cart_item = order_item.product.is_in_cart(cart, **extra)
             if cart_item:
