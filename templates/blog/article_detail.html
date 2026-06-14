@@ -9,6 +9,19 @@
     <meta name="description" content="{{ seo_description|default:SITE_DESCRIPTION }}"/>
     <meta name="keywords" content="{{ seo_keywords|default:SITE_KEYWORDS }}"/>
     <link rel="canonical" href="{{ article.get_full_url }}"/>
+
+    <!-- Open Graph -->
+    <meta property="og:title" content="{{ og_title }}"/>
+    <meta property="og:description" content="{{ og_description }}"/>
+    <meta property="og:image" content="{{ og_image }}"/>
+    <meta property="og:url" content="{{ og_url }}"/>
+    <meta property="og:type" content="article"/>
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="{{ twitter_card }}"/>
+    <meta name="twitter:title" content="{{ og_title }}"/>
+    <meta name="twitter:description" content="{{ og_description }}"/>
+    <meta name="twitter:image" content="{{ og_image }}"/>
 {% endblock %}
 
 {% block content %}

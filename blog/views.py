@@ -164,7 +164,28 @@ class ArticleDetailView(DetailView):
         context['seo_title'] = f"{article.title} | {blog_setting.site_name}"
         context['seo_description'] = description
         context['seo_keywords'] = keywords
-        
+
+        # Open Graph & Twitter Card 数据
+        og_title = article.title
+        og_description = description
+        og_url = article.get_full_url()
+
+        # 获取文章内第一张图片作为 og:image，需转为绝对路径
+        first_image = article.get_first_image_url()
+        if first_image:
+            og_image = self.request.build_absolute_uri(first_image)
+        else:
+            # fallback: 使用站点默认图片
+            og_image = self.request.build_absolute_uri(
+                static('blog/images/default_og_image.png')
+            )
+
+        context['og_title'] = og_title
+        context['og_description'] = og_description
+        context['og_image'] = og_image
+        context['og_url'] = og_url
+        context['twitter_card'] = 'summary_large_image'
+
         # 触发文章详情加载钩子，让插件可以添加额外的上下文数据
         from djangoblog.plugin_manage.hook_constants import ARTICLE_DETAIL_LOAD
         hooks.run_action(ARTICLE_DETAIL_LOAD, article=article, context=context, request=self.request)

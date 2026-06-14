@@ -108,6 +108,69 @@ class ArticleViewTest(BaseTestCase, ViewTestMixin):
         response = self.assert_view_success(url)
         self.assertContains(response, self.user.username)
 
+    def test_article_detail_og_tags(self):
+        """测试文章详情页包含 Open Graph meta 标签"""
+        url = self.article.get_absolute_url()
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+
+        content = response.content.decode('utf-8')
+        # og:title
+        self.assertIn('og:title', content)
+        self.assertContains(response, self.article.title)
+        # og:description
+        self.assertIn('og:description', content)
+        # og:url
+        self.assertIn('og:url', content)
+        self.assertContains(response, self.article.get_full_url())
+        # og:type
+        self.assertIn('og:type', content)
+        self.assertContains(response, 'article')
+
+    def test_article_detail_twitter_card_tags(self):
+        """测试文章详情页包含 Twitter Card meta 标签"""
+        url = self.article.get_absolute_url()
+        response = self.client.get(url)
+        content = response.content.decode('utf-8')
+
+        self.assertIn('twitter:card', content)
+        self.assertContains(response, 'summary_large_image')
+        self.assertIn('twitter:title', content)
+        self.assertIn('twitter:description', content)
+        self.assertIn('twitter:image', content)
+
+    def test_article_detail_og_image_fallback(self):
+        """测试无图片文章使用 fallback 默认图作为 og:image"""
+        # 文章 body 不包含图片
+        article = self.create_article(
+            title='无图片文章', body='纯文本内容，没有图片', status='p'
+        )
+        url = article.get_absolute_url()
+        response = self.client.get(url)
+        content = response.content.decode('utf-8')
+
+        # 应该使用 fallback 默认图（static 路径）
+        self.assertIn('og:image', content)
+        self.assertIn('default_og_image.png', content)
+
+    def test_article_detail_og_image_from_body(self):
+        """测试文章内有图片时 og:image 使用该图片的绝对路径"""
+        image_url = '/media/uploads/test_image.jpg'
+        article = self.create_article(
+            title='有图片文章',
+            body=f'文章内容 ![图片]({image_url}) 更多文字',
+            status='p',
+        )
+        url = article.get_absolute_url()
+        response = self.client.get(url)
+        content = response.content.decode('utf-8')
+
+        # og:image 应该包含图片路径（build_absolute_uri 后是完整 URL）
+        self.assertIn('og:image', content)
+        self.assertIn(image_url, content)
+        # 不应该使用 fallback
+        self.assertNotIn('default_og_image.png', content)
+
 
 class SearchViewTest(BaseTestCase, ViewTestMixin):
     """测试搜索功能"""
