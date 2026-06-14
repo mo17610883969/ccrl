@@ -26,8 +26,15 @@ class AvailabilitySerializer(serializers.Serializer):
     earliest = serializers.DateTimeField()
     latest = serializers.DateTimeField()
     quantity = serializers.ReadOnlyField()
+    remaining_stock = serializers.ReadOnlyField()
     sell_short = serializers.BooleanField()
     limited_offer = serializers.BooleanField()
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if instance.remaining_stock is None:
+            data.pop('remaining_stock', None)
+        return data
 
 
 class ProductSerializer(serializers.ModelSerializer):

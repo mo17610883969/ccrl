@@ -36,7 +36,8 @@ class AvailableProductMixin:
             latest = inventory_set.order_by('latest').last().latest
             if latest < now + app_settings.SHOP_LIMITED_OFFER_PERIOD:
                 kwargs['limited_offer'] = True
-            return Availability(quantity=quantity, earliest=earliest, latest=latest, **kwargs)
+            return Availability(quantity=quantity, earliest=earliest, latest=latest,
+                                remaining_stock=quantity, **kwargs)
 
         now = timezone.now()
         inventory_set = self.inventory_set.filter(earliest__lt=now, latest__gt=now, quantity__gt=0)
@@ -47,7 +48,7 @@ class AvailableProductMixin:
         inventory_set = self.inventory_set.filter(earliest__lt=later, latest__gt=now, quantity__gt=0)
         if inventory_set.exists():
             return create_availability(sell_short=True)
-        return Availability(quantity=0)
+        return Availability(quantity=0, remaining_stock=0)
 
     def deduct_from_stock(self, quantity, **kwargs):
         """

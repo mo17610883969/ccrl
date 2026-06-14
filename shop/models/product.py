@@ -58,6 +58,7 @@ class Availability:
         self.sell_short = bool(kwargs.get('sell_short', False))
         self.limited_offer = bool(kwargs.get('limited_offer', False))
         self.inventory = bool(kwargs.get('inventory', None))
+        self.remaining_stock = kwargs.get('remaining_stock', None)
 
 
 class AvailableProductMixin:
@@ -79,7 +80,7 @@ class AvailableProductMixin:
         to the cart, but then is unable to purchase, because someone else bought it in the
         meantime.
         """
-        return Availability(quantity=self.quantity)
+        return Availability(quantity=self.quantity, remaining_stock=self.quantity)
 
     def deduct_from_stock(self, quantity, **kwargs):
         if quantity > self.quantity:
@@ -128,6 +129,7 @@ class BaseReserveProductMixin:
         availability = super().get_availability(request, **kwargs)
         cart_items = CartItemModel.objects.filter(product=self).values('quantity')
         availability.quantity -= cart_items.aggregate(sum=Coalesce(Sum('quantity'), 0))['sum']
+        availability.remaining_stock = availability.quantity
         return availability
 
 

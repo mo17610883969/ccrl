@@ -33,6 +33,7 @@ def test_availability(api_rf, inventory_factory):
     inventory = inventory_factory(earliest=earliest, quantity=10)
     availability = inventory.product.get_availability(request)
     assert availability.quantity == 10
+    assert availability.remaining_stock == 10
     assert availability.earliest == earliest
     assert availability.latest == datetime_max
     assert availability.sell_short is False
@@ -47,6 +48,7 @@ def test_sell_short(api_rf, inventory_factory):
     inventory = inventory_factory(earliest=earliest, quantity=10)
     availability = inventory.product.get_availability(request)
     assert availability.quantity == 10
+    assert availability.remaining_stock == 10
     assert availability.earliest == earliest
     assert availability.latest == datetime_max
     assert availability.sell_short is True
@@ -62,6 +64,7 @@ def test_limited_offer(api_rf, inventory_factory):
     inventory = inventory_factory(earliest=earliest, latest=latest, quantity=10)
     availability = inventory.product.get_availability(request)
     assert availability.quantity == 10
+    assert availability.remaining_stock == 10
     assert availability.earliest == earliest
     assert availability.latest == latest
     assert availability.sell_short is False
