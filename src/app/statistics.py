@@ -319,6 +319,30 @@ def get_status_color(status):
         return "rgba(201, 203, 207)"
 
 
+def get_yearly_summary(user, year):
+    """Get media type, score, and status distributions for a single year.
+
+    Years with no media return empty distributions rather than raising.
+    """
+    start_date = timezone.make_aware(
+        datetime.datetime.combine(datetime.date(year, 1, 1), datetime.time.min),
+    )
+    end_date = timezone.make_aware(
+        datetime.datetime.combine(datetime.date(year, 12, 31), datetime.time.max),
+    )
+
+    user_media, media_count = get_user_media(user, start_date, end_date)
+
+    score_distribution, _ = get_score_distribution(user_media)
+
+    return {
+        "year": year,
+        "media_type_distribution": get_media_type_distribution(media_count),
+        "score_distribution": score_distribution,
+        "status_distribution": get_status_distribution(user_media),
+    }
+
+
 def get_timeline(user_media):
     """Build a timeline of media consumption organized by month-year."""
     timeline = defaultdict(list)

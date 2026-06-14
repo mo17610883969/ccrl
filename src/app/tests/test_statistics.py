@@ -1017,3 +1017,116 @@ class GetActivityDataWeekStartTests(TestCase):
         )
         first_day = result["calendar_weeks"][0][0]["date"]
         self.assertEqual(first_day, "2024-12-29")
+
+
+class GetYearlySummaryTests(TestCase):
+    """Tests for the get_yearly_summary function."""
+
+    def setUp(self):
+        """Create movies spread across different years."""
+        credentials = {"username": "testuser", "password": "testpassword"}
+        self.user = get_user_model().objects.create_user(**credentials)
+
+        # Two movies watched mid-2025 (safely inside the year for any timezone).
+        self.movie_2025_a = self._create_movie(
+            media_id="238",
+            status=Status.COMPLETED.value,
+            score=8.0,
+            start_date=datetime.datetime(2025, 6, 10, 12, 0, tzinfo=datetime.UTC),
+            end_date=datetime.datetime(2025, 6, 10, 12, 0, tzinfo=datetime.UTC),
+        )
+        self.movie_2025_b = self._create_movie(
+            media_id="239",
+            status=Status.IN_PROGRESS.value,
+            score=6.0,
+            start_date=datetime.datetime(2025, 7, 1, 12, 0, tzinfo=datetime.UTC),
+            end_date=None,
+        )
+        # One movie watched mid-2024, which must not leak into the 2025 summary.
+        self.movie_2024 = self._create_movie(
+            media_id="240",
+            status=Status.COMPLETED.value,
+            score=9.0,
+            start_date=datetime.datetime(2024, 6, 10, 12, 0, tzinfo=datetime.UTC),
+            end_date=datetime.datetime(2024, 6, 10, 12, 0, tzinfo=datetime.UTC),
+        )
+
+    def _create_movie(self, *, media_id, status, score, start_date, end_date):
+        """Create a Movie together with its backing Item."""
+        item = Item.objects.create(
+            media_id=media_id,
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.MOVIE.value,
+            title=f"Movie {media_id}",
+        )
+        return Movie.objects.create(
+            user=self.user,
+            item=item,
+            status=status,
+            score=score,
+            start_date=start_date,
+            end_date=end_date,
+        )
+
+    def test_yearly_summary_structure(self):
+        """The summary exposes the three requested distributions for the year."""
+        summary = statistics.get_yearly_summary(self.user, 2025)
+
+        self.assertEqual(summary["year"], 2025)
+        self.assertIn("media_type_distribution", summary)
+        self.assertIn("score_distribution", summary)
+        self.assertIn("status_distribution", summary)
+
+    def test_yearly_summary_only_includes_requested_year(self):
+        """Only media from the requested year is counted in the summary."""
+        summary = statistics.get_yearly_summary(self.user, 2025)
+
+        # Only the two 2025 movies count; the 2024 movie is excluded.
+        media_type = summary["media_type_distribution"]
+        self.assertEqual(len(media_type["labels"]), 1)
+        self.assertEqual(media_type["datasets"][0]["data"], [2])
+
+        status = summary["status_distribution"]
+        self.assertEqual(status["total_completed"], 1)
+        completed = next(
+            d for d in status["datasets"] if d["label"] == Status.COMPLETED.value
+        )
+        in_progress = next(
+            d for d in status["datasets"] if d["label"] == Status.IN_PROGRESS.value
+        )
+        self.assertEqual(completed["total"], 1)
+        self.assertEqual(in_progress["total"], 1)
+
+        score = summary["score_distribution"]
+        self.assertEqual(score["total_scored"], 2)
+        self.assertEqual(score["average_score"], 7.0)  # (8.0 + 6.0) / 2
+
+    def test_yearly_summary_different_year(self):
+        """Requesting a different year returns only that year's media."""
+        summary = statistics.get_yearly_summary(self.user, 2024)
+
+        media_type = summary["media_type_distribution"]
+        self.assertEqual(len(media_type["labels"]), 1)
+        self.assertEqual(media_type["datasets"][0]["data"], [1])
+
+        score = summary["score_distribution"]
+        self.assertEqual(score["total_scored"], 1)
+        self.assertEqual(score["average_score"], 9.0)
+
+    def test_yearly_summary_empty_year(self):
+        """A year with no media returns empty results without raising."""
+        summary = statistics.get_yearly_summary(self.user, 2030)
+
+        self.assertEqual(summary["year"], 2030)
+
+        media_type = summary["media_type_distribution"]
+        self.assertEqual(media_type["labels"], [])
+        self.assertEqual(media_type["datasets"][0]["data"], [])
+
+        score = summary["score_distribution"]
+        self.assertEqual(score["total_scored"], 0)
+        self.assertIsNone(score["average_score"])
+
+        status = summary["status_distribution"]
+        self.assertEqual(status["total_completed"], 0)
+        self.assertTrue(all(d["total"] == 0 for d in status["datasets"]))
