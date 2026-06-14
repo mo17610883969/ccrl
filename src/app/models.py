@@ -951,6 +951,61 @@ class Media(models.Model):
         self.save()
         logger.info("Decreased progress of %s to %s", self, self.progress)
 
+    def get_release_date(self):
+        """Return the release date from provider metadata as a datetime.
+
+        The relevant date field differs per media type, looked up via the
+        configured date_key. Returns None when the media type has no date_key,
+        the field is missing or empty, or the value cannot be parsed.
+        """
+        from events.calendar.helpers import date_parser  # noqa: PLC0415
+
+        try:
+            date_key = app.config.get_date_key(self.item.media_type)
+        except KeyError:
+            return None
+
+        metadata = providers.services.get_media_metadata(
+            self.item.media_type,
+            self.item.media_id,
+            self.item.source,
+        )
+        raw_date = metadata.get("details", {}).get(date_key)
+        if not raw_date:
+            return None
+
+        try:
+            return date_parser(str(raw_date))
+        except ValueError:
+            logger.warning(
+                "Invalid %s date for %s: %s",
+                date_key,
+                self,
+                raw_date,
+            )
+            return None
+
+    def quick_complete(self):
+        """Mark the media as completed, setting end_date per user preference.
+
+        The end_date is resolved from the user's quick_watch_date setting
+        (current date, release date, or no date). A manually set end_date is
+        preserved and never overwritten.
+        """
+        if self.end_date is None:
+            now = timezone.now().replace(second=0, microsecond=0)
+            release_date = None
+            if (
+                self.user.quick_watch_date
+                == users.models.QuickWatchDateChoices.RELEASE_DATE
+            ):
+                release_date = self.get_release_date()
+            self.end_date = self.user.resolve_watch_date(now, release_date)
+
+        self.status = Status.COMPLETED.value
+        self.save()
+        logger.info("Quick completed %s", self)
+
 
 class BasicMedia(Media):
     """Model for basic media types."""
