@@ -4,6 +4,7 @@ import os
 
 from django.conf import settings
 from django.http import Http404, StreamingHttpResponse
+from django.utils import timezone
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny
@@ -82,6 +83,14 @@ class BookmarkViewSet(
             "disable_scraping": disable_scraping,
             "disable_html_snapshot": disable_html_snapshot,
         }
+
+    def retrieve(self, request, *args, **kwargs):
+        instance = self.get_object()
+        Bookmark.objects.filter(pk=instance.pk).update(
+            date_accessed=timezone.now()
+        )
+        serializer = self.get_serializer(instance)
+        return Response(serializer.data)
 
     @action(methods=["get"], detail=False)
     def archived(self, request: HttpRequest):

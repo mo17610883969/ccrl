@@ -10,6 +10,7 @@ from django.http import (
 )
 from django.shortcuts import render
 from django.urls import reverse
+from django.utils import timezone
 
 from bookmarks import queries, utils
 from bookmarks.forms import BookmarkForm
@@ -50,8 +51,10 @@ def index(request: HttpRequest):
     bookmark_list = contexts.ActiveBookmarkListContext(request, search)
     bundles = contexts.BundlesContext(request)
     tag_cloud = contexts.ActiveTagCloudContext(request, search)
-    bookmark_details = contexts.get_details_context(
-        request, contexts.ActiveBookmarkDetailsContext
+    bookmark_details = _update_date_accessed(
+        contexts.get_details_context(
+            request, contexts.ActiveBookmarkDetailsContext
+        )
     )
 
     return render_bookmarks_view(
@@ -72,8 +75,10 @@ def index_update(request: HttpRequest):
     )
     bookmark_list = contexts.ActiveBookmarkListContext(request, search)
     tag_cloud = contexts.ActiveTagCloudContext(request, search)
-    details = contexts.get_details_context(
-        request, contexts.ActiveBookmarkDetailsContext
+    details = _update_date_accessed(
+        contexts.get_details_context(
+            request, contexts.ActiveBookmarkDetailsContext
+        )
     )
     return render_bookmarks_update(request, bookmark_list, tag_cloud, details)
 
@@ -89,8 +94,10 @@ def archived(request: HttpRequest):
     bookmark_list = contexts.ArchivedBookmarkListContext(request, search)
     bundles = contexts.BundlesContext(request)
     tag_cloud = contexts.ArchivedTagCloudContext(request, search)
-    bookmark_details = contexts.get_details_context(
-        request, contexts.ArchivedBookmarkDetailsContext
+    bookmark_details = _update_date_accessed(
+        contexts.get_details_context(
+            request, contexts.ArchivedBookmarkDetailsContext
+        )
     )
 
     return render_bookmarks_view(
@@ -111,8 +118,10 @@ def archived_update(request: HttpRequest):
     )
     bookmark_list = contexts.ArchivedBookmarkListContext(request, search)
     tag_cloud = contexts.ArchivedTagCloudContext(request, search)
-    details = contexts.get_details_context(
-        request, contexts.ArchivedBookmarkDetailsContext
+    details = _update_date_accessed(
+        contexts.get_details_context(
+            request, contexts.ArchivedBookmarkDetailsContext
+        )
     )
     return render_bookmarks_update(request, bookmark_list, tag_cloud, details)
 
@@ -126,8 +135,10 @@ def shared(request: HttpRequest):
     )
     bookmark_list = contexts.SharedBookmarkListContext(request, search)
     tag_cloud = contexts.SharedTagCloudContext(request, search)
-    bookmark_details = contexts.get_details_context(
-        request, contexts.SharedBookmarkDetailsContext
+    bookmark_details = _update_date_accessed(
+        contexts.get_details_context(
+            request, contexts.SharedBookmarkDetailsContext
+        )
     )
     user_list = contexts.UserListContext(request, search)
     return render_bookmarks_view(
@@ -149,10 +160,22 @@ def shared_update(request: HttpRequest):
     )
     bookmark_list = contexts.SharedBookmarkListContext(request, search)
     tag_cloud = contexts.SharedTagCloudContext(request, search)
-    details = contexts.get_details_context(
-        request, contexts.SharedBookmarkDetailsContext
+    details = _update_date_accessed(
+        contexts.get_details_context(
+            request, contexts.SharedBookmarkDetailsContext
+        )
     )
     return render_bookmarks_update(request, bookmark_list, tag_cloud, details)
+
+
+def _update_date_accessed(details_context):
+    """Update date_accessed on the bookmark when a details context is opened."""
+    if details_context is not None:
+        bookmark = details_context.bookmark
+        Bookmark.objects.filter(pk=bookmark.pk).update(
+            date_accessed=timezone.now()
+        )
+    return details_context
 
 
 def render_bookmarks_view(request: HttpRequest, context):

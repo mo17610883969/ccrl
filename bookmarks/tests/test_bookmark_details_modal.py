@@ -789,3 +789,47 @@ class BookmarkDetailsModalTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin
             "button", string=re.compile("Create HTML snapshot")
         )
         self.assertTrue(create_button.has_attr("disabled"))
+
+    def test_open_details_updates_date_accessed(self):
+        bookmark = self.setup_bookmark()
+        self.assertIsNone(bookmark.date_accessed)
+
+        # Open details on index view
+        self.client.get(
+            reverse("linkding:bookmarks.index") + f"?details={bookmark.id}"
+        )
+        bookmark.refresh_from_db()
+        self.assertIsNotNone(bookmark.date_accessed)
+
+    def test_open_archived_details_updates_date_accessed(self):
+        bookmark = self.setup_bookmark(is_archived=True)
+        self.assertIsNone(bookmark.date_accessed)
+
+        # Open details on archived view
+        self.client.get(
+            reverse("linkding:bookmarks.archived") + f"?details={bookmark.id}"
+        )
+        bookmark.refresh_from_db()
+        self.assertIsNotNone(bookmark.date_accessed)
+
+    def test_open_shared_details_updates_date_accessed(self):
+        bookmark = self.setup_bookmark(shared=True)
+        self.user.profile.enable_sharing = True
+        self.user.profile.save()
+        self.assertIsNone(bookmark.date_accessed)
+
+        # Open details on shared view
+        self.client.get(
+            reverse("linkding:bookmarks.shared") + f"?details={bookmark.id}"
+        )
+        bookmark.refresh_from_db()
+        self.assertIsNotNone(bookmark.date_accessed)
+
+    def test_without_details_does_not_update_date_accessed(self):
+        bookmark = self.setup_bookmark()
+        self.assertIsNone(bookmark.date_accessed)
+
+        # Load index without details param
+        self.client.get(reverse("linkding:bookmarks.index"))
+        bookmark.refresh_from_db()
+        self.assertIsNone(bookmark.date_accessed)

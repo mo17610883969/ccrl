@@ -1409,3 +1409,34 @@ class BookmarksApiTestCase(LinkdingApiTestCase, BookmarkFactoryMixin):
             format="multipart",
             expected_status_code=status.HTTP_403_FORBIDDEN,
         )
+
+    def test_retrieve_updates_date_accessed(self):
+        self.authenticate()
+        bookmark = self.setup_bookmark()
+        self.assertIsNone(bookmark.date_accessed)
+
+        url = reverse("linkding:bookmark-detail", args=[bookmark.id])
+        self.get(url, expected_status_code=status.HTTP_200_OK)
+
+        bookmark.refresh_from_db()
+        self.assertIsNotNone(bookmark.date_accessed)
+
+    def test_retrieve_updates_date_accessed_each_time(self):
+        self.authenticate()
+        bookmark = self.setup_bookmark()
+
+        url = reverse("linkding:bookmark-detail", args=[bookmark.id])
+
+        first_time = timezone.datetime(2024, 1, 1, 12, 0, 0, tzinfo=datetime.UTC)
+        with patch("bookmarks.api.routes.timezone.now", return_value=first_time):
+            self.get(url, expected_status_code=status.HTTP_200_OK)
+
+        bookmark.refresh_from_db()
+        self.assertEqual(bookmark.date_accessed, first_time)
+
+        second_time = timezone.datetime(2024, 6, 1, 12, 0, 0, tzinfo=datetime.UTC)
+        with patch("bookmarks.api.routes.timezone.now", return_value=second_time):
+            self.get(url, expected_status_code=status.HTTP_200_OK)
+
+        bookmark.refresh_from_db()
+        self.assertEqual(bookmark.date_accessed, second_time)
