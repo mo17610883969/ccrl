@@ -1,5 +1,4 @@
 {% load i18n %}
-
 {% if type == 'account' %}
   <div class="show-loading" hx-get="{% url 'insights_sankey_by_account' %}" hx-trigger="updated from:window"
        hx-swap="outerHTML" hx-include="#picker-form, #picker-type">
@@ -15,14 +14,7 @@
 </div>
 
 <script>
-    var style = getComputedStyle(document.body);
-    var incomeColor = style.getPropertyValue('--color-success');
-    var expenseColor = style.getPropertyValue('--color-error');
-    var primaryColor = style.getPropertyValue('--color-primary');
-    var contentColor = style.getPropertyValue('--color-base-content');
-    console.log('Sankey colors:', incomeColor, expenseColor, primaryColor, contentColor);
     var data = {{ sankey_data|safe }};
-    console.log(convertColorToRgba(incomeColor))
 
     function setupSankeyChart(chartId = 'sankeyChart') {
         function formatCurrency(value, currency) {
@@ -38,19 +30,27 @@
             return acc;
         }, {});
 
-        // Define colors for each node based on its type
+        // Resolve theme colours at creation time; the wygiwyhTheme plugin
+        // will re-resolve CSS-var strings on every subsequent draw so
+        // theme switches are handled automatically.
+        const incomeColor  = themeColor('--color-success');
+        const expenseColor = themeColor('--color-error');
+        const primaryColor = themeColor('--color-primary');
+        const contentColor = themeColor('--color-base-content');
+
+        // Define colours for each node based on its type
         const colors = {};
         data.nodes.forEach(node => {
             if (node.id.startsWith('income_')) {
-                colors[node.id] = convertColorToRgba(incomeColor);  // Green for income
+                colors[node.id] = incomeColor;
             } else if (node.id.startsWith('expense_')) {
-                colors[node.id] = convertColorToRgba(expenseColor);  // Red for expenses
+                colors[node.id] = expenseColor;
             } else {
-                colors[node.id] = convertColorToRgba(primaryColor);  // Primary for others
+                colors[node.id] = primaryColor;
             }
         });
 
-        // Color getter functions
+        // Colour getter functions
         const getColor = (nodeId) => colors[nodeId];
         const getHover = (nodeId) => colors[nodeId];
 
@@ -70,7 +70,8 @@
                 colorMode: 'gradient',
                 alpha: 0.5,
                 size: 'max',
-                color: contentColor,
+                // CSS-var string — the wygiwyhTheme plugin resolves it on every draw
+                color: 'var(--color-base-content)',
                 nodePadding: 30,
                 priority: data.nodes.reduce((acc, node) => {
                     acc[node.id] = node.priority;
