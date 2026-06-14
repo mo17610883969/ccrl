@@ -67,7 +67,7 @@ class BookmarkParser(HTMLParser):
             tag_names.remove("linkding:bookmarks.archived")
 
         self.bookmark = NetscapeBookmark(
-            href=self.href,
+            href=self.href.strip(),
             title="",
             description="",
             notes="",

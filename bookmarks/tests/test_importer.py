@@ -539,3 +539,59 @@ class ImporterTestCase(TestCase, BookmarkFactoryMixin, ImportTestMixin):
             import_netscape_html(test_html, user)
 
             mock_schedule_bookmarks_without_previews.assert_called_once_with(user)
+
+    def test_import_url_with_leading_trailing_whitespace_does_not_duplicate(self):
+        user = self.get_or_create_test_user()
+
+        # First import: clean URL
+        clean_html = self.render_html(
+            tags=[BookmarkHtmlTag(href="https://example.com", title="Example")]
+        )
+        import_netscape_html(clean_html, user)
+        self.assertEqual(Bookmark.objects.count(), 1)
+
+        # Second import: same URL but with leading/trailing whitespace in HREF
+        whitespace_html = self.render_html(
+            tags_html="""
+        <DT><A HREF=" https://example.com " ADD_DATE="1">Example updated</A>
+        <DD>Updated description
+        """
+        )
+        result = import_netscape_html(whitespace_html, user)
+
+        # Must not create a duplicate
+        self.assertEqual(Bookmark.objects.count(), 1)
+        self.assertEqual(result.total, 1)
+        self.assertEqual(result.success, 1)
+        self.assertEqual(result.failed, 0)
+
+        # Existing bookmark should have been updated (not re-created)
+        bookmark = Bookmark.objects.get(url="https://example.com")
+        self.assertEqual(bookmark.title, "Example updated")
+        self.assertEqual(bookmark.description, "Updated description")
+
+    def test_import_url_with_whitespace_then_clean_does_not_duplicate(self):
+        user = self.get_or_create_test_user()
+
+        # First import: URL with whitespace in HREF
+        whitespace_html = self.render_html(
+            tags_html="""
+        <DT><A HREF=" https://example.com " ADD_DATE="1">Example</A>
+        <DD>Example description
+        """
+        )
+        import_netscape_html(whitespace_html, user)
+        self.assertEqual(Bookmark.objects.count(), 1)
+        # Stored URL should be stripped
+        self.assertEqual(Bookmark.objects.all()[0].url, "https://example.com")
+
+        # Second import: clean URL
+        clean_html = self.render_html(
+            tags=[BookmarkHtmlTag(href="https://example.com", title="Example updated")]
+        )
+        result = import_netscape_html(clean_html, user)
+
+        # Must not create a duplicate
+        self.assertEqual(Bookmark.objects.count(), 1)
+        self.assertEqual(result.total, 1)
+        self.assertEqual(result.success, 1)
