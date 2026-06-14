@@ -1704,6 +1704,48 @@ class Season(Media):
 
         return episodes_to_create
 
+    def fill_watched_episodes(self, watch_date=None):
+        """Mark every already released, unwatched episode of the season as watched.
+
+        Reuses ``get_remaining_eps`` to collect the released episodes that are
+        still missing and bulk-creates them in one pass. ``watch_date`` sets the
+        end date for every created episode; when it is ``None`` each episode
+        keeps the date resolved by ``user.resolve_watch_date``. The season
+        progress and status are refreshed afterwards. If there is nothing left
+        to watch the method returns without making any changes.
+        """
+        season_metadata = providers.services.get_media_metadata(
+            MediaTypes.SEASON.value,
+            self.item.media_id,
+            self.item.source,
+            [self.item.season_number],
+        )
+        current_date = timezone.localdate()
+        episodes_to_create = self.get_remaining_eps(
+            season_metadata,
+            current_date=current_date,
+        )
+
+        if not episodes_to_create:
+            return
+
+        if watch_date is not None:
+            for episode in episodes_to_create:
+                episode.end_date = watch_date
+
+        bulk_create_with_history(episodes_to_create, Episode)
+
+        # bulk_create bypasses Episode.save(), so refresh progress and status.
+        self.refresh_from_db()
+        target_status = self.get_completion_status(
+            season_metadata,
+            unreleased_only_status=Status.IN_PROGRESS.value,
+            current_date=current_date,
+        )
+        if self.status != target_status:
+            self.status = target_status
+            self.save()
+
     def get_episode_item(self, episode_number, season_metadata=None):
         """Get the episode item instance, create it if it doesn't exist."""
         if not season_metadata:
