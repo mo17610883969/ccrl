@@ -126,6 +126,155 @@ class CreateMedia(TestCase):
             True,
         )
 
+    def test_bulk_watch_episodes(self):
+        """Test marking multiple episodes as watched in a single request."""
+        self.client.post(
+            reverse("bulk_watch_episodes"),
+            {
+                "media_id": "1668",
+                "season_number": 1,
+                "source": Sources.TMDB.value,
+                "episode_numbers": [1, 2, 3],
+                "next": "/",
+            },
+        )
+        self.assertEqual(
+            Episode.objects.filter(
+                item__media_id="1668",
+                related_season__user=self.user,
+            ).count(),
+            3,
+        )
+        for ep_num in [1, 2, 3]:
+            self.assertTrue(
+                Episode.objects.filter(
+                    item__media_id="1668",
+                    related_season__user=self.user,
+                    item__episode_number=ep_num,
+                ).exists(),
+            )
+
+    def test_bulk_watch_episodes_empty_selection(self):
+        """Test that an empty selection shows a warning and does not create episodes."""
+        response = self.client.post(
+            reverse("bulk_watch_episodes"),
+            {
+                "media_id": "1668",
+                "season_number": 1,
+                "source": Sources.TMDB.value,
+                "episode_numbers": [],
+                "next": "/",
+            },
+        )
+        # Should redirect without creating any episodes
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            Episode.objects.filter(
+                item__media_id="1668",
+                related_season__user=self.user,
+            ).count(),
+            0,
+        )
+
+    def test_bulk_watch_episodes_empty_selection_htmx(self):
+        """Test that an empty HTMX selection returns HX-Redirect."""
+        response = self.client.post(
+            reverse("bulk_watch_episodes"),
+            {
+                "media_id": "1668",
+                "season_number": 1,
+                "source": Sources.TMDB.value,
+                "episode_numbers": [],
+                "next": "/some/url",
+            },
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(response.status_code, 204)
+        self.assertEqual(response["HX-Redirect"], "/some/url")
+
+    def test_bulk_watch_episodes_duplicate(self):
+        """Test that re-watching an already watched episode does not error."""
+        # First watch episode 1
+        self.client.post(
+            reverse("bulk_watch_episodes"),
+            {
+                "media_id": "1668",
+                "season_number": 1,
+                "source": Sources.TMDB.value,
+                "episode_numbers": [1],
+                "next": "/",
+            },
+        )
+        self.assertEqual(
+            Episode.objects.filter(
+                item__media_id="1668",
+                related_season__user=self.user,
+                item__episode_number=1,
+            ).count(),
+            1,
+        )
+        # Watch episode 1 again (duplicate) along with episode 2
+        response = self.client.post(
+            reverse("bulk_watch_episodes"),
+            {
+                "media_id": "1668",
+                "season_number": 1,
+                "source": Sources.TMDB.value,
+                "episode_numbers": [1, 2],
+                "next": "/",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        # Episode 1 should now have 2 watch records (repeat)
+        self.assertEqual(
+            Episode.objects.filter(
+                item__media_id="1668",
+                related_season__user=self.user,
+                item__episode_number=1,
+            ).count(),
+            2,
+        )
+        # Episode 2 should have 1 watch record
+        self.assertEqual(
+            Episode.objects.filter(
+                item__media_id="1668",
+                related_season__user=self.user,
+                item__episode_number=2,
+            ).count(),
+            1,
+        )
+
+    def test_bulk_watch_episodes_htmx_redirect(self):
+        """Test that HTMX requests return HX-Redirect header."""
+        response = self.client.post(
+            reverse("bulk_watch_episodes"),
+            {
+                "media_id": "1668",
+                "season_number": 1,
+                "source": Sources.TMDB.value,
+                "episode_numbers": [1],
+                "next": "/some/season/url",
+            },
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(response.status_code, 204)
+        self.assertEqual(response["HX-Redirect"], "/some/season/url")
+
+    def test_bulk_watch_episodes_non_htmx_redirect(self):
+        """Test that non-HTMX requests return a normal redirect."""
+        response = self.client.post(
+            reverse("bulk_watch_episodes"),
+            {
+                "media_id": "1668",
+                "season_number": 1,
+                "source": Sources.TMDB.value,
+                "episode_numbers": [1],
+                "next": "/some/season/url",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, "/some/season/url")
+
 
 class EditMedia(TestCase):
     """Test the editing of media objects through views."""

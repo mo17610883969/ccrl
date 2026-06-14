@@ -7,7 +7,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_not_required
 from django.core.cache import cache
 from django.core.paginator import Paginator
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from django.db.models import prefetch_related_objects
 from django.http import Http404, HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -711,6 +711,84 @@ def episode_save(request):
     related_season.watch(episode_number, form.cleaned_data["end_date"])
 
     return helpers.redirect_back(request)
+
+
+@require_POST
+def bulk_watch_episodes(request):
+    """Mark multiple episodes as watched in a single transaction."""
+    media_id = request.POST["media_id"]
+    season_number = int(request.POST["season_number"])
+    source = request.POST["source"]
+    episode_numbers = request.POST.getlist("episode_numbers")
+    next_url = request.POST.get("next", request.META.get("HTTP_REFERER", "/"))
+
+    if not episode_numbers:
+        messages.warning(request, "No episodes selected.")
+        if request.headers.get("HX-Request"):
+            return HttpResponse(
+                status=204,
+                headers={"HX-Redirect": next_url},
+            )
+        return redirect(next_url)
+
+    try:
+        related_season = Season.objects.get(
+            item__media_id=media_id,
+            item__source=source,
+            item__season_number=season_number,
+            item__episode_number=None,
+            user=request.user,
+        )
+    except Season.DoesNotExist:
+        tv_with_seasons_metadata = services.get_media_metadata(
+            "tv_with_seasons",
+            media_id,
+            source,
+            [season_number],
+        )
+        season_metadata = tv_with_seasons_metadata[f"season/{season_number}"]
+
+        item, _ = Item.objects.get_or_create(
+            media_id=media_id,
+            source=source,
+            media_type=MediaTypes.SEASON.value,
+            season_number=season_number,
+            defaults={
+                "title": tv_with_seasons_metadata["title"],
+                "image": season_metadata["image"],
+            },
+        )
+        related_season = Season.objects.create(
+            item=item,
+            user=request.user,
+            score=None,
+            status=Status.IN_PROGRESS.value,
+            notes="",
+        )
+
+        logger.info(
+            "%s did not exist, it was created successfully.",
+            related_season,
+        )
+
+    now = timezone.now().replace(second=0, microsecond=0)
+
+    with transaction.atomic():
+        for ep_num in episode_numbers:
+            related_season.watch(int(ep_num), now)
+
+    count = len(episode_numbers)
+    messages.success(
+        request,
+        f"Marked {count} episode{'s' if count != 1 else ''} as watched.",
+    )
+
+    if request.headers.get("HX-Request"):
+        return HttpResponse(
+            status=204,
+            headers={"HX-Redirect": next_url},
+        )
+    return redirect(next_url)
 
 
 @require_http_methods(["GET", "POST"])

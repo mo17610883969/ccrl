@@ -59,6 +59,11 @@ urlpatterns = [
     ),
     path("episode_save", views.episode_save, name="episode_save"),
     path(
+        "bulk_watch_episodes",
+        views.bulk_watch_episodes,
+        name="bulk_watch_episodes",
+    ),
+    path(
         "history_modal/<source:source>/<media_type:media_type>/<str:media_id>",
         views.history_modal,
         name="history_modal",
