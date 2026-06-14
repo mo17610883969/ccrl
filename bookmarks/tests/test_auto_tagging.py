@@ -61,6 +61,7 @@ class AutoTaggingTestCase(TestCase):
         self.assertEqual(tags, {"one", "two", "three"})
 
     def test_auto_tag_by_domain_work_with_idn_domains(self):
+        # Unicode rule should match punycode URL
         script = """
             रजिस्ट्री.भारत tag1
         """
@@ -70,6 +71,7 @@ class AutoTaggingTestCase(TestCase):
 
         self.assertEqual(tags, {"tag1"})
 
+        # Punycode rule should match Unicode URL
         script = """
             xn--81bg3cc2b2bk5hb.xn--h2brj9c tag1
         """
@@ -78,6 +80,39 @@ class AutoTaggingTestCase(TestCase):
         tags = auto_tagging.get_tags(script, url)
 
         self.assertEqual(tags, {"tag1"})
+
+    def test_auto_tag_by_domain_idn_unicode_rule_unicode_url(self):
+        # Both rule and URL in Unicode form
+        script = """
+            रजिस्ट्री.भारत tag1
+        """
+        url = "https://www.रजिस्ट्री.भारत/"
+
+        tags = auto_tagging.get_tags(script, url)
+
+        self.assertEqual(tags, {"tag1"})
+
+    def test_auto_tag_by_domain_idn_punycode_rule_punycode_url(self):
+        # Both rule and URL in punycode form
+        script = """
+            xn--81bg3cc2b2bk5hb.xn--h2brj9c tag1
+        """
+        url = "https://www.xn--81bg3cc2b2bk5hb.xn--h2brj9c/"
+
+        tags = auto_tagging.get_tags(script, url)
+
+        self.assertEqual(tags, {"tag1"})
+
+    def test_auto_tag_by_domain_idn_no_match(self):
+        # Non-matching IDN domain should not match
+        script = """
+            रजिस्ट्री.भारत tag1
+        """
+        url = "https://example.com/"
+
+        tags = auto_tagging.get_tags(script, url)
+
+        self.assertEqual(tags, set())
 
     def test_auto_tag_by_domain_and_path(self):
         script = """

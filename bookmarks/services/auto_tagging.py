@@ -61,8 +61,17 @@ def _path_matches(expected_path: str, actual_path: str) -> bool:
 
 
 def _domains_matches(expected_domain: str, actual_domain: str) -> bool:
-    expected_domain = idna.encode(expected_domain)
-    actual_domain = idna.encode(actual_domain)
+    # Normalize both domains to their Unicode representation so that
+    # punycode and Unicode domains can be compared regardless of which
+    # form appears in the rule vs. the bookmark URL.
+    try:
+        expected_domain = idna.decode(expected_domain)
+    except idna.core.IDNAError:
+        pass
+    try:
+        actual_domain = idna.decode(actual_domain)
+    except idna.core.IDNAError:
+        pass
 
     return actual_domain.endswith(expected_domain)
 
