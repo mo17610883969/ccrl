@@ -962,3 +962,149 @@ class SeasonGetRemainingEpsQuickWatchDateTests(TestCase):
         self.assertEqual(episodes.count(), 2)
         self.assertEqual(episodes[0].end_date, datetime(1994, 9, 22, tzinfo=UTC))
         self.assertEqual(episodes[1].end_date, datetime(1994, 9, 29, tzinfo=UTC))
+
+
+class SeasonFillWatchedEpisodesTests(TestCase):
+    """Tests for Season.fill_watched_episodes."""
+
+    def setUp(self):
+        """Create a user, a TV show, and a season with 3 aired episodes."""
+        self.user = get_user_model().objects.create_user(
+            username="test_fill",
+            password="12345",
+        )
+
+        self.episodes_metadata = [
+            {
+                "episode_number": 1,
+                "image": "img1.jpg",
+                "air_date": datetime(2023, 1, 1, tzinfo=UTC),
+            },
+            {
+                "episode_number": 2,
+                "image": "img2.jpg",
+                "air_date": datetime(2023, 1, 8, tzinfo=UTC),
+            },
+            {
+                "episode_number": 3,
+                "image": "img3.jpg",
+                "air_date": datetime(2023, 1, 15, tzinfo=UTC),
+            },
+        ]
+
+        def mock_metadata(
+            media_type,
+            _media_id,
+            _source,
+            season_numbers=None,
+            **_kwargs,
+        ):
+            season_numbers = season_numbers or [1]
+            if media_type == MediaTypes.TV.value:
+                return {
+                    "related": {
+                        "seasons": [{"season_number": 1}],
+                    },
+                }
+            if media_type == "tv_with_seasons":
+                return {
+                    f"season/{s}": {"episodes": self.episodes_metadata}
+                    for s in season_numbers
+                } | {
+                    "related": {
+                        "seasons": [{"season_number": s} for s in season_numbers],
+                    },
+                }
+            return {
+                "episodes": self.episodes_metadata,
+                "image": "season_img.jpg",
+            }
+
+        self.metadata_patcher = patch(
+            "app.models.providers.services.get_media_metadata",
+        )
+        self.mock_get_metadata = self.metadata_patcher.start()
+        self.mock_get_metadata.side_effect = mock_metadata
+        self.addCleanup(self.metadata_patcher.stop)
+
+        tv_item = Item.objects.create(
+            media_id="1668",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.TV.value,
+            title="Friends",
+            image="http://example.com/image.jpg",
+        )
+        self.tv = TV(
+            item=tv_item,
+            user=self.user,
+            status=Status.IN_PROGRESS.value,
+        )
+        TV.save_base(self.tv)
+
+        item_season = Item.objects.create(
+            media_id="1668",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.SEASON.value,
+            title="Friends",
+            image="http://example.com/image.jpg",
+            season_number=1,
+        )
+        self.season = Season.objects.create(
+            item=item_season,
+            user=self.user,
+            related_tv=self.tv,
+            status=Status.IN_PROGRESS.value,
+        )
+
+    def _episode_count(self):
+        return Episode.objects.filter(related_season=self.season).count()
+
+    def test_fill_creates_all_episodes(self):
+        """Filling with no episodes watched creates all released episodes."""
+        self.season.fill_watched_episodes()
+
+        self.assertEqual(self._episode_count(), 3)
+        self.season.refresh_from_db()
+        self.assertEqual(self.season.progress, 3)
+
+    def test_fill_all_already_watched_is_noop(self):
+        """Filling when all episodes are already watched does nothing."""
+        # Watch all episodes first
+        for ep in self.episodes_metadata:
+            self.season.watch(ep["episode_number"], timezone.now())
+
+        count_before = self._episode_count()
+        self.season.fill_watched_episodes()
+        self.assertEqual(self._episode_count(), count_before)
+
+    def test_fill_partial(self):
+        """Filling when some episodes are watched creates only the rest."""
+        # Watch episode 1
+        self.season.watch(1, timezone.now())
+
+        self.season.fill_watched_episodes()
+
+        self.assertEqual(self._episode_count(), 3)
+        self.season.refresh_from_db()
+        self.assertEqual(self.season.progress, 3)
+
+    def test_fill_with_custom_watch_date(self):
+        """A custom watch_date overrides the default end_date on all episodes."""
+        custom_date = datetime(2024, 6, 15, 12, 0, tzinfo=UTC)
+        self.season.fill_watched_episodes(watch_date=custom_date)
+
+        episodes = Episode.objects.filter(related_season=self.season)
+        self.assertEqual(episodes.count(), 3)
+        for ep in episodes:
+            self.assertEqual(ep.end_date, custom_date)
+
+    def test_fill_with_unreleased_episodes_keeps_in_progress(self):
+        """Unreleased episodes are skipped; season stays IN_PROGRESS."""
+        # Make episode 3 unreleased (future air date)
+        self.episodes_metadata[2]["air_date"] = datetime(2099, 1, 1, tzinfo=UTC)
+
+        self.season.fill_watched_episodes()
+
+        self.assertEqual(self._episode_count(), 2)
+        self.season.refresh_from_db()
+        self.assertEqual(self.season.status, Status.IN_PROGRESS.value)

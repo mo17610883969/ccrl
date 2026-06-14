@@ -1742,6 +1742,78 @@ class Season(Media):
 
         return item
 
+    def fill_watched_episodes(self, watch_date=None):
+        """Mark all released episodes in this season as watched.
+
+        Reuses ``get_remaining_eps`` to determine which episodes still need
+        to be created.  When *watch_date* is provided it overrides the
+        ``end_date`` that ``get_remaining_eps`` would normally derive from
+        the user's ``resolve_watch_date`` preference.
+
+        If every released episode is already watched the method returns
+        immediately without making any changes.
+        """
+        season_metadata = providers.services.get_media_metadata(
+            MediaTypes.SEASON.value,
+            self.item.media_id,
+            self.item.source,
+            [self.item.season_number],
+        )
+        current_date = timezone.localdate()
+
+        episodes_to_create = self.get_remaining_eps(
+            season_metadata,
+            current_date=current_date,
+        )
+
+        if not episodes_to_create:
+            return
+
+        # Override end_date when an explicit watch_date is supplied.
+        if watch_date is not None:
+            for ep in episodes_to_create:
+                ep.end_date = watch_date
+
+        bulk_create_with_history(
+            episodes_to_create,
+            Episode,
+        )
+
+        # Determine whether the season is now fully completed.
+        target_status = self.get_completion_status(
+            season_metadata,
+            unreleased_only_status=Status.IN_PROGRESS.value,
+            current_date=current_date,
+        )
+
+        if target_status == Status.COMPLETED.value:
+            if self.status != Status.COMPLETED.value:
+                self.status = Status.COMPLETED.value
+                bulk_update_with_history(
+                    [self],
+                    Season,
+                    fields=["status"],
+                )
+            self.related_tv._handle_completed_season(
+                self.item.season_number,
+            )
+        else:
+            if self.status != Status.IN_PROGRESS.value:
+                self.status = Status.IN_PROGRESS.value
+                bulk_update_with_history(
+                    [self],
+                    Season,
+                    fields=["status"],
+                )
+
+            if self.related_tv.status != Status.IN_PROGRESS.value:
+                self.related_tv.status = Status.IN_PROGRESS.value
+                bulk_update_with_history(
+                    [self.related_tv],
+                    TV,
+                    fields=["status"],
+                )
+
 
 class Episode(models.Model):
     """Model for episodes of a season."""
