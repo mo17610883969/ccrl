@@ -7,7 +7,11 @@ from django.test import TransactionTestCase
 
 from apps.accounts.models import Account
 from apps.currencies.models import Currency
-from apps.rules.models import TransactionRule, UpdateOrCreateTransactionRuleAction
+from apps.rules.models import (
+    TransactionRule,
+    TransactionRuleAction,
+    UpdateOrCreateTransactionRuleAction,
+)
 from apps.rules.tasks import check_for_transaction_rules
 from apps.transactions.models import Transaction
 
@@ -80,3 +84,140 @@ class CheckForTransactionRulesTests(TransactionTestCase):
             description="Generated transaction"
         )
         self.assertIsNone(generated_transaction.category)
+
+    def test_chained_rule_sees_previous_rule_changes(self):
+        """Rule A (chain=True) modifies description; Rule B's trigger checks
+        the updated description and should fire."""
+        from apps.transactions.models import TransactionCategory
+
+        category = TransactionCategory.objects.create(
+            name="Auto-assigned", owner=self.user
+        )
+
+        transaction = Transaction.objects.create(
+            account=self.account,
+            type=Transaction.Type.EXPENSE,
+            amount=Decimal("25.00"),
+            date=date(2026, 6, 1),
+            reference_date=date(2026, 6, 1),
+            description="Original description",
+            owner=self.user,
+        )
+
+        # Rule A: change description, chain=True so next rule sees the change
+        rule_a = TransactionRule.objects.create(
+            active=True,
+            on_create=True,
+            name="Rule A – rename description",
+            trigger="True",
+            chain=True,
+            order=1,
+            owner=self.user,
+        )
+        TransactionRuleAction.objects.create(
+            rule=rule_a,
+            field=TransactionRuleAction.Field.description,
+            value="'Renamed by Rule A'",
+            order=0,
+        )
+
+        # Rule B: trigger only matches if Rule A's change is visible
+        rule_b = TransactionRule.objects.create(
+            active=True,
+            on_create=True,
+            name="Rule B – assign category if renamed",
+            trigger="description == 'Renamed by Rule A'",
+            chain=False,
+            order=2,
+            owner=self.user,
+        )
+        TransactionRuleAction.objects.create(
+            rule=rule_b,
+            field=TransactionRuleAction.Field.category,
+            value=str(category.id),
+            order=0,
+        )
+
+        run_check_for_transaction_rules_without_worker_wrapper(
+            instance_id=transaction.id,
+            user_id=self.user.id,
+            signal="transaction_created",
+        )
+
+        transaction.refresh_from_db()
+        self.assertEqual(transaction.description, "Renamed by Rule A")
+        self.assertEqual(
+            transaction.category_id,
+            category.id,
+            "Rule B should have fired because chain propagation made "
+            "Rule A's change visible.",
+        )
+
+    def test_non_chained_rule_does_not_propagate(self):
+        """Rule A (chain=False, the default) modifies description; Rule B's
+        trigger should NOT see the change."""
+        from apps.transactions.models import TransactionCategory
+
+        category = TransactionCategory.objects.create(
+            name="Should-not-assign", owner=self.user
+        )
+
+        transaction = Transaction.objects.create(
+            account=self.account,
+            type=Transaction.Type.EXPENSE,
+            amount=Decimal("25.00"),
+            date=date(2026, 6, 1),
+            reference_date=date(2026, 6, 1),
+            description="Original description",
+            owner=self.user,
+        )
+
+        # Rule A: change description, chain=False (default)
+        rule_a = TransactionRule.objects.create(
+            active=True,
+            on_create=True,
+            name="Rule A – rename without chain",
+            trigger="True",
+            chain=False,
+            order=1,
+            owner=self.user,
+        )
+        TransactionRuleAction.objects.create(
+            rule=rule_a,
+            field=TransactionRuleAction.Field.description,
+            value="'Renamed by Rule A'",
+            order=0,
+        )
+
+        # Rule B: trigger checks the new description — should NOT match
+        rule_b = TransactionRule.objects.create(
+            active=True,
+            on_create=True,
+            name="Rule B – should not fire",
+            trigger="description == 'Renamed by Rule A'",
+            chain=False,
+            order=2,
+            owner=self.user,
+        )
+        TransactionRuleAction.objects.create(
+            rule=rule_b,
+            field=TransactionRuleAction.Field.category,
+            value=str(category.id),
+            order=0,
+        )
+
+        run_check_for_transaction_rules_without_worker_wrapper(
+            instance_id=transaction.id,
+            user_id=self.user.id,
+            signal="transaction_created",
+        )
+
+        transaction.refresh_from_db()
+        # Rule A still applied its change (save happens regardless of chain)
+        self.assertEqual(transaction.description, "Renamed by Rule A")
+        # But Rule B did NOT fire because its trigger was evaluated against
+        # the original (pre-Rule A) context.
+        self.assertIsNone(
+            transaction.category_id,
+            "Rule B should NOT have fired without chain propagation.",
+        )

@@ -756,6 +756,16 @@ def check_for_transaction_rules(
                                         f"Error processing update or create transaction action {action.id}",
                                         level="error",
                                     )
+                    # Chain propagation: if this rule fired and has chain
+                    # enabled, update simple.names so the next rule's trigger
+                    # sees the modified transaction state.
+                    if rule.chain and signal != "transaction_deleted":
+                        if isinstance(instance, Transaction):
+                            simple.names.update(_get_names(instance))
+                            _log(
+                                "Chain propagation: updated transaction context "
+                                "for subsequent rules."
+                            )
                 else:
                     dry_run_results.error(
                         error="Initial trigger didn't match, this rule will be skipped",
