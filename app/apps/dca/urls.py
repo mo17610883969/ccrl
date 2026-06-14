@@ -43,4 +43,19 @@ urlpatterns = [
         views.strategy_entry_delete,
         name="dca_entry_delete",
     ),
+    path(
+        "dca/<int:strategy_id>/sell/add/",
+        views.strategy_sell_add,
+        name="dca_sell_add",
+    ),
+    path(
+        "dca/<int:strategy_id>/<int:sell_id>/sell/edit/",
+        views.strategy_sell_edit,
+        name="dca_sell_edit",
+    ),
+    path(
+        "dca/<int:strategy_id>/<int:sell_id>/sell/delete/",
+        views.strategy_sell_delete,
+        name="dca_sell_delete",
+    ),
 ]

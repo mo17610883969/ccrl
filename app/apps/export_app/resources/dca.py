@@ -1,7 +1,7 @@
 from import_export import fields, resources
 from import_export.widgets import ForeignKeyWidget
 
-from apps.dca.models import DCAStrategy, DCAEntry
+from apps.dca.models import DCAStrategy, DCAEntry, DCASell
 from apps.currencies.models import Currency
 from apps.export_app.widgets.numbers import UniversalDecimalWidget
 
@@ -36,3 +36,19 @@ class DCAEntryResource(resources.ModelResource):
 
     class Meta:
         model = DCAEntry
+
+
+class DCASellResource(resources.ModelResource):
+    quantity = fields.Field(
+        attribute="quantity",
+        column_name="quantity",
+        widget=UniversalDecimalWidget(),
+    )
+    unit_price = fields.Field(
+        attribute="unit_price",
+        column_name="unit_price",
+        widget=UniversalDecimalWidget(),
+    )
+
+    class Meta:
+        model = DCASell

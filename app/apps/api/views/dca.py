@@ -1,8 +1,8 @@
 from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
-from apps.dca.models import DCAStrategy, DCAEntry
-from apps.api.serializers import DCAStrategySerializer, DCAEntrySerializer
+from apps.dca.models import DCAStrategy, DCAEntry, DCASell
+from apps.api.serializers import DCAStrategySerializer, DCAEntrySerializer, DCASellSerializer
 
 
 class DCAStrategyViewSet(viewsets.ModelViewSet):
@@ -64,3 +64,24 @@ class DCAEntryViewSet(viewsets.ModelViewSet):
         # Filter entries by strategies the user has access to
         accessible_strategies = DCAStrategy.objects.all()
         return DCAEntry.objects.filter(strategy__in=accessible_strategies)
+
+
+class DCASellViewSet(viewsets.ModelViewSet):
+    queryset = DCASell.objects.all()
+    serializer_class = DCASellSerializer
+    filterset_fields = {
+        "strategy": ["exact"],
+        "date": ["exact", "gte", "lte", "gt", "lt"],
+        "quantity": ["exact", "gte", "lte", "gt", "lt"],
+        "unit_price": ["exact", "gte", "lte", "gt", "lt"],
+        "notes": ["exact", "icontains"],
+        "created_at": ["exact", "gte", "lte", "gt", "lt"],
+        "updated_at": ["exact", "gte", "lte", "gt", "lt"],
+    }
+    search_fields = ["notes"]
+    ordering_fields = "__all__"
+    ordering = ["-date"]
+
+    def get_queryset(self):
+        accessible_strategies = DCAStrategy.objects.all()
+        return DCASell.objects.filter(strategy__in=accessible_strategies)

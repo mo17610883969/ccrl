@@ -23,6 +23,7 @@ from apps.export_app.resources.currencies import (
 from apps.export_app.resources.dca import (
     DCAStrategyResource,
     DCAEntryResource,
+    DCASellResource,
 )
 from apps.export_app.resources.import_app import (
     ImportProfileResource,
@@ -143,6 +144,12 @@ def export_form(request):
                         "dca_entries",
                     )
                 )
+                exports.append(
+                    (
+                        DCASellResource().export(),
+                        "dca_sells",
+                    )
+                )
             if export_import_profiles:
                 exports.append((ImportProfileResource().export(), "import_profiles"))
 
@@ -237,6 +244,7 @@ def process_imports(request, cleaned_data):
         ("transactions", TransactionResource),
         ("dca_strategies", DCAStrategyResource),
         ("dca_entries", DCAEntryResource),
+        ("dca_sells", DCASellResource),
         ("import_profiles", ImportProfileResource),
         ("transaction_rules", TransactionRuleResource),
         ("transaction_rules_actions", TransactionRuleActionResource),

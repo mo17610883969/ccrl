@@ -121,6 +121,121 @@
           {% endif %}
         </div>
       </div>
+
+      <div class="card bg-base-100 shadow mt-3">
+        <div class="card-body overflow-x-auto">
+          <div class="flex justify-between items-center">
+            {% spaceless %}
+              <div class="card-title text-xl">{% trans "Sells" %}</div>
+            {% endspaceless %}
+            <a class="btn btn-primary btn-sm"
+               role="button"
+               hx-get="{% url 'dca_sell_add' strategy_id=strategy.id %}"
+               hx-target="#generic-offcanvas"
+               hx-swap="innerHTML">
+              <i class="fa-solid fa-plus fa-fw"></i> {% trans "Add Sell" %}
+            </a>
+          </div>
+
+          {% if sells %}
+            <div class="overflow-x-auto">
+              <table class="table table-zebra">
+                <thead>
+                <tr>
+                  <th class="table-col-auto"></th>
+                  <th>{% trans "Date" %}</th>
+                  <th>{% trans "Quantity" %}</th>
+                  <th>{% trans "Unit Price" %}</th>
+                  <th>{% trans "Total Received" %}</th>
+                  <th>{% trans "Realized P/L" %}</th>
+                </tr>
+                </thead>
+                <tbody>
+                {% for sell in sells %}
+                  <tr>
+                    <td class="table-col-auto">
+                      <div class="join" role="group" aria-label="{% translate 'Actions' %}">
+                        <a class="btn btn-secondary btn-sm join-item"
+                           role="button"
+                           data-tippy-content="{% translate "Edit" %}"
+                           hx-get="{% url 'dca_sell_edit' sell_id=sell.id strategy_id=sell.strategy.id %}"
+                           hx-target="#generic-offcanvas"
+                           hx-swap="innerHTML">
+                          <i class="fa-solid fa-pencil fa-fw"></i></a>
+                        <a class="btn btn-error btn-sm join-item"
+                           role="button"
+                           data-tippy-content="{% translate "Delete" %}"
+                           hx-delete="{% url 'dca_sell_delete' sell_id=sell.id strategy_id=sell.strategy.id %}"
+                           hx-trigger='confirmed'
+                           hx-swap="innerHTML"
+                           data-bypass-on-ctrl="true"
+                           data-title="{% translate "Are you sure?" %}"
+                           data-text="{% translate "You won't be able to revert this!" %}"
+                           data-confirm-text="{% translate "Yes, delete it!" %}"
+                           _="install prompt_swal"><i class="fa-solid fa-trash fa-fw"></i></a>
+                      </div>
+                    </td>
+                    <td>{{ sell.date|date:"SHORT_DATE_FORMAT" }}</td>
+                    <td>
+                      <c-amount.display
+                          :amount="sell.quantity"
+                          :prefix="sell.strategy.target_currency.prefix"
+                          :suffix="sell.strategy.target_currency.suffix"
+                          :decimal_places="sell.strategy.target_currency.decimal_places"></c-amount.display>
+                    </td>
+                    <td>
+                      <c-amount.display
+                          :amount="sell.unit_price"
+                          :prefix="sell.strategy.payment_currency.prefix"
+                          :suffix="sell.strategy.payment_currency.suffix"
+                          :decimal_places="sell.strategy.payment_currency.decimal_places"></c-amount.display>
+                    </td>
+                    <td>
+                      <c-amount.display
+                          :amount="sell.total_received"
+                          :prefix="sell.strategy.payment_currency.prefix"
+                          :suffix="sell.strategy.payment_currency.suffix"
+                          :decimal_places="sell.strategy.payment_currency.decimal_places"></c-amount.display>
+                    </td>
+                    <td>
+                      {% with sell_pl=sell.realized_profit_loss %}
+                        {% if sell_pl > 0 %}
+                          <span class="badge badge-success"><i class="fa-solid fa-up-long"></i>
+                            <c-amount.display
+                                :amount="sell_pl"
+                                :prefix="sell.strategy.payment_currency.prefix"
+                                :suffix="sell.strategy.payment_currency.suffix"
+                                :decimal_places="sell.strategy.payment_currency.decimal_places"></c-amount.display>
+                          </span>
+                        {% elif sell_pl < 0 %}
+                          <span class="badge badge-error"><i class="fa-solid fa-down-long"></i>
+                            <c-amount.display
+                                :amount="sell_pl"
+                                :prefix="sell.strategy.payment_currency.prefix"
+                                :suffix="sell.strategy.payment_currency.suffix"
+                                :decimal_places="sell.strategy.payment_currency.decimal_places"></c-amount.display>
+                          </span>
+                        {% else %}
+                          <c-amount.display
+                              :amount="sell_pl"
+                              :prefix="sell.strategy.payment_currency.prefix"
+                              :suffix="sell.strategy.payment_currency.suffix"
+                              :decimal_places="sell.strategy.payment_currency.decimal_places"></c-amount.display>
+                        {% endif %}
+                      {% endwith %}
+                    </td>
+                  </tr>
+                {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% else %}
+            <c-msg.empty
+                title="{% translate 'No sells for this DCA' %}"
+                subtitle="{% translate "Record a sell to track realized profit/loss" %}" remove-padding></c-msg.empty>
+          {% endif %}
+        </div>
+      </div>
     </div>
     <div class="col-12 lg:col-6 flex flex-col gap-3">
       <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
@@ -203,6 +318,46 @@
               <div
                   class="text-base-content {% if strategy.total_profit_loss >= 0 %}text-success{% else %}text-error{% endif %}">
                 {{ strategy.total_profit_loss_percentage|floatformat:2 }}%
+              </div>
+            </div>
+          </div>
+        </div>
+        <div>
+          <div class="card bg-base-100 shadow h-full">
+            <div class="card-body">
+              <h5 class="card-title">{% trans "Realized P/L" %}</h5>
+              <div
+                  class="text-base-content {% if realized_pl >= 0 %}text-success{% else %}text-error{% endif %}">
+                <c-amount.display
+                    :amount="realized_pl"
+                    :prefix="strategy.payment_currency.prefix"
+                    :suffix="strategy.payment_currency.suffix"
+                    :decimal_places="strategy.payment_currency.decimal_places">
+                </c-amount.display>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div>
+          <div class="card bg-base-100 shadow h-full">
+            <div class="card-body">
+              <h5 class="card-title">{% trans "Remaining Holdings" %}</h5>
+              <div class="text-base-content">
+                <c-amount.display
+                    :amount="remaining_holdings.quantity"
+                    :prefix="strategy.target_currency.prefix"
+                    :suffix="strategy.target_currency.suffix"
+                    :decimal_places="strategy.target_currency.decimal_places">
+                </c-amount.display>
+              </div>
+              <div class="text-xs opacity-60 mt-1">
+                {% trans "Cost basis" %}:
+                <c-amount.display
+                    :amount="remaining_holdings.cost_basis"
+                    :prefix="strategy.payment_currency.prefix"
+                    :suffix="strategy.payment_currency.suffix"
+                    :decimal_places="strategy.payment_currency.decimal_places">
+                </c-amount.display>
               </div>
             </div>
           </div>

@@ -1,10 +1,11 @@
 from django.contrib import admin
 
-from apps.dca.models import DCAStrategy, DCAEntry
+from apps.dca.models import DCAStrategy, DCAEntry, DCASell
 from apps.common.admin import SharedObjectModelAdmin
 
 
 admin.site.register(DCAEntry)
+admin.site.register(DCASell)
 
 
 @admin.register(DCAStrategy)

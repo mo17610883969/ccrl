@@ -1,7 +1,7 @@
 from rest_framework import serializers
 from rest_framework.permissions import IsAuthenticated
 
-from apps.dca.models import DCAEntry, DCAStrategy
+from apps.dca.models import DCAEntry, DCASell, DCAStrategy
 
 
 class DCAEntrySerializer(serializers.ModelSerializer):
@@ -39,8 +39,36 @@ class DCAEntrySerializer(serializers.ModelSerializer):
         read_only_fields = ["created_at", "updated_at"]
 
 
+class DCASellSerializer(serializers.ModelSerializer):
+    total_received = serializers.DecimalField(
+        max_digits=42, decimal_places=30, read_only=True
+    )
+    realized_profit_loss = serializers.DecimalField(
+        max_digits=42, decimal_places=30, read_only=True
+    )
+
+    permission_classes = [IsAuthenticated]
+
+    class Meta:
+        model = DCASell
+        fields = [
+            "id",
+            "strategy",
+            "date",
+            "quantity",
+            "unit_price",
+            "notes",
+            "created_at",
+            "updated_at",
+            "total_received",
+            "realized_profit_loss",
+        ]
+        read_only_fields = ["created_at", "updated_at"]
+
+
 class DCAStrategySerializer(serializers.ModelSerializer):
     entries = DCAEntrySerializer(many=True, read_only=True)
+    sells = DCASellSerializer(many=True, read_only=True)
     total_invested = serializers.DecimalField(
         max_digits=42, decimal_places=30, read_only=True
     )
@@ -60,6 +88,9 @@ class DCAStrategySerializer(serializers.ModelSerializer):
     total_profit_loss_percentage = serializers.DecimalField(
         max_digits=42, decimal_places=30, read_only=True
     )
+    realized_profit_loss = serializers.DecimalField(
+        max_digits=42, decimal_places=30, read_only=True
+    )
 
     permission_classes = [IsAuthenticated]
 
@@ -74,6 +105,7 @@ class DCAStrategySerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
             "entries",
+            "sells",
             "total_invested",
             "total_received",
             "average_entry_price",
@@ -81,5 +113,6 @@ class DCAStrategySerializer(serializers.ModelSerializer):
             "current_total_value",
             "total_profit_loss",
             "total_profit_loss_percentage",
+            "realized_profit_loss",
         ]
         read_only_fields = ["created_at", "updated_at"]

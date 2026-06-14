@@ -8,7 +8,7 @@ from apps.common.widgets.crispy.submit import NoClassSubmit
 from apps.common.widgets.datepicker import AirDatePickerInput
 from apps.common.widgets.decimal import ArbitraryDecimalDisplayNumberInput
 from apps.common.widgets.tom_select import TomSelect, TransactionSelect
-from apps.dca.models import DCAEntry, DCAStrategy
+from apps.dca.models import DCAEntry, DCASell, DCAStrategy
 from apps.transactions.models import Transaction, TransactionCategory, TransactionTag
 from crispy_forms.bootstrap import AccordionGroup, FormActions, Accordion
 from crispy_forms.helper import FormHelper
@@ -347,4 +347,58 @@ class DCAEntryForm(forms.ModelForm):
         instance.strategy = self.strategy
         instance.save()
 
+        return instance
+
+
+class DCASellForm(forms.ModelForm):
+    class Meta:
+        model = DCASell
+        fields = [
+            "date",
+            "quantity",
+            "unit_price",
+            "notes",
+        ]
+        widgets = {
+            "notes": forms.Textarea(attrs={"rows": 3}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        strategy = kwargs.pop("strategy", None)
+        super().__init__(*args, **kwargs)
+
+        self.strategy = strategy if strategy else self.instance.strategy
+
+        self.helper = FormHelper()
+        self.helper.form_tag = False
+        self.helper.layout = Layout(
+            "date",
+            Row(
+                Column("quantity"),
+                Column("unit_price"),
+            ),
+            "notes",
+        )
+
+        if self.instance and self.instance.pk:
+            self.helper.layout.append(
+                FormActions(
+                    NoClassSubmit("submit", _("Update"), css_class="btn btn-primary"),
+                ),
+            )
+        else:
+            self.helper.layout.append(
+                FormActions(
+                    NoClassSubmit("submit", _("Add"), css_class="btn btn-primary"),
+                ),
+            )
+
+        self.fields["quantity"].widget = ArbitraryDecimalDisplayNumberInput()
+        self.fields["unit_price"].widget = ArbitraryDecimalDisplayNumberInput()
+        self.fields["date"].widget = AirDatePickerInput(clear_button=False)
+
+    def save(self, **kwargs):
+        instance = super().save(commit=False)
+        instance.strategy = self.strategy
+        instance.save()
         return instance

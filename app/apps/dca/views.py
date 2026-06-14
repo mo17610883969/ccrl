@@ -8,8 +8,8 @@ from django.utils.translation import gettext_lazy as _
 from django.views.decorators.http import require_http_methods
 
 from apps.common.decorators.htmx import only_htmx
-from apps.dca.forms import DCAEntryForm, DCAStrategyForm
-from apps.dca.models import DCAStrategy, DCAEntry
+from apps.dca.forms import DCAEntryForm, DCASellForm, DCAStrategyForm
+from apps.dca.models import DCAStrategy, DCAEntry, DCASell
 from apps.common.models import SharedObject
 from apps.common.forms import SharedObjectForm
 
@@ -189,6 +189,7 @@ def strategy_detail_index(request, strategy_id):
 def strategy_detail(request, strategy_id):
     strategy = get_object_or_404(DCAStrategy, id=strategy_id)
     entries = strategy.entries.all()
+    sells = strategy.sells.all()
 
     # Calculate monthly aggregates
     monthly_data = (
@@ -214,13 +215,20 @@ def strategy_detail(request, strategy_id):
     ]
     entries_data.reverse()
 
+    # Realized P/L and remaining holdings via FIFO
+    realized_pl = strategy.realized_profit_loss()
+    remaining = strategy.remaining_holdings()
+
     context = {
         "strategy": strategy,
         "entries": entries,
+        "sells": sells,
         "entries_data": entries_data,
         "monthly_data": monthly_data,
         "investment_frequency": strategy.investment_frequency_data(),
         "price_comparison_data": strategy.price_comparison_data(),
+        "realized_pl": realized_pl,
+        "remaining_holdings": remaining,
     }
 
     return render(request, "dca/fragments/strategy/details.html", context)
@@ -288,6 +296,77 @@ def strategy_entry_delete(request, entry_id, strategy_id):
     dca_entry.delete()
 
     messages.success(request, _("Entry deleted successfully"))
+
+    return HttpResponse(
+        status=204,
+        headers={
+            "HX-Trigger": "updated, hide_offcanvas",
+        },
+    )
+
+
+@only_htmx
+@login_required
+def strategy_sell_add(request, strategy_id):
+    strategy = get_object_or_404(DCAStrategy, id=strategy_id)
+    if request.method == "POST":
+        form = DCASellForm(request.POST, strategy=strategy)
+        if form.is_valid():
+            form.save()
+            messages.success(request, _("Sell added successfully"))
+
+            return HttpResponse(
+                status=204,
+                headers={
+                    "HX-Trigger": "updated, hide_offcanvas",
+                },
+            )
+    else:
+        form = DCASellForm(strategy=strategy)
+
+    return render(
+        request,
+        "dca/fragments/sell/add.html",
+        {"form": form, "strategy": strategy},
+    )
+
+
+@only_htmx
+@login_required
+def strategy_sell_edit(request, strategy_id, sell_id):
+    dca_sell = get_object_or_404(DCASell, id=sell_id, strategy__id=strategy_id)
+
+    if request.method == "POST":
+        form = DCASellForm(request.POST, instance=dca_sell)
+        if form.is_valid():
+            form.save()
+            messages.success(request, _("Sell updated successfully"))
+
+            return HttpResponse(
+                status=204,
+                headers={
+                    "HX-Trigger": "updated, hide_offcanvas",
+                },
+            )
+    else:
+        form = DCASellForm(instance=dca_sell)
+
+    return render(
+        request,
+        "dca/fragments/sell/edit.html",
+        {"form": form, "dca_sell": dca_sell},
+    )
+
+
+@only_htmx
+@login_required
+@require_http_methods(["DELETE"])
+def strategy_sell_delete(request, sell_id, strategy_id):
+    dca_sell = get_object_or_404(DCASell, id=sell_id, strategy__id=strategy_id)
+
+    dca_sell.delete()
+
+    messages.success(request, _("Sell deleted successfully"))
 
     return HttpResponse(
         status=204,

@@ -147,6 +147,120 @@ class DCAStrategy(SharedObject):
         else:
             return None
 
+    def _fifo_lots(self):
+        """
+        Process sells against buys using FIFO (first-in, first-out).
+
+        Returns a list of dicts describing each matched lot:
+            {
+                "entry": DCAEntry,           # the buy batch
+                "sell": DCASell,             # the sell that consumed it
+                "quantity": Decimal,         # how many units were matched
+                "buy_unit_price": Decimal,   # price per unit from the buy
+                "sell_unit_price": Decimal,  # price per unit from the sell
+                "realized_pl": Decimal,      # realized P/L for this lot
+            }
+        """
+        entries = list(self.entries.order_by("date", "id"))
+        sells = list(self.sells.order_by("date", "id"))
+
+        # Build a pool of remaining buy quantities: [(entry, remaining_qty), ...]
+        pool = [(e, e.amount_received) for e in entries]
+
+        lots = []
+        pool_idx = 0
+
+        for sell in sells:
+            remaining_to_sell = sell.quantity
+            while remaining_to_sell > 0 and pool_idx < len(pool):
+                entry, available = pool[pool_idx]
+                if available <= 0:
+                    pool_idx += 1
+                    continue
+
+                matched = min(remaining_to_sell, available)
+                buy_unit_price = entry.entry_price()
+                sell_unit_price = sell.unit_price
+                realized_pl = (sell_unit_price - buy_unit_price) * matched
+
+                lots.append(
+                    {
+                        "entry": entry,
+                        "sell": sell,
+                        "quantity": matched,
+                        "buy_unit_price": buy_unit_price,
+                        "sell_unit_price": sell_unit_price,
+                        "realized_pl": realized_pl,
+                    }
+                )
+
+                pool[pool_idx] = (entry, available - matched)
+                remaining_to_sell -= matched
+
+                if pool[pool_idx][1] <= 0:
+                    pool_idx += 1
+
+        return lots
+
+    def realized_profit_loss(self):
+        """
+        Calculate total realized profit/loss using FIFO matching.
+
+        When units are sold, they are matched against the earliest
+        (chronologically first) buy batches. The realized P/L for each
+        matched lot is:
+            (sell_unit_price - buy_unit_price) * matched_quantity
+
+        Returns a Decimal representing the total realized P/L in
+        payment currency.
+        """
+        return sum(lot["realized_pl"] for lot in self._fifo_lots())
+
+    def remaining_holdings(self):
+        """
+        Calculate remaining holdings after all sells have been matched
+        against buys using FIFO.
+
+        Returns a dict:
+            {
+                "quantity": Decimal,  # remaining units of target currency
+                "cost_basis": Decimal,  # total cost of remaining units in payment currency
+            }
+        """
+        entries = list(self.entries.order_by("date", "id"))
+        sells = list(self.sells.order_by("date", "id"))
+
+        # Build a pool of remaining buy quantities
+        pool = [(e, e.amount_received) for e in entries]
+        pool_idx = 0
+
+        for sell in sells:
+            remaining_to_sell = sell.quantity
+            while remaining_to_sell > 0 and pool_idx < len(pool):
+                entry, available = pool[pool_idx]
+                if available <= 0:
+                    pool_idx += 1
+                    continue
+
+                matched = min(remaining_to_sell, available)
+                pool[pool_idx] = (entry, available - matched)
+                remaining_to_sell -= matched
+
+                if pool[pool_idx][1] <= 0:
+                    pool_idx += 1
+
+        total_quantity = Decimal("0")
+        total_cost = Decimal("0")
+        for entry, remaining_qty in pool:
+            if remaining_qty > 0:
+                total_quantity += remaining_qty
+                total_cost += entry.entry_price() * remaining_qty
+
+        return {
+            "quantity": total_quantity,
+            "cost_basis": total_cost,
+        }
+
 
 class DCAEntry(models.Model):
     strategy = models.ForeignKey(
@@ -220,3 +334,53 @@ class DCAEntry(models.Model):
         if self.amount_paid:
             return (self.profit_loss() / self.amount_paid) * Decimal("100")
         return Decimal("0")
+
+
+class DCASell(models.Model):
+    strategy = models.ForeignKey(
+        DCAStrategy,
+        on_delete=models.CASCADE,
+        related_name="sells",
+        verbose_name=_("Strategy"),
+    )
+    date = models.DateField(verbose_name=_("Date"))
+    quantity = models.DecimalField(
+        max_digits=42,
+        decimal_places=30,
+        verbose_name=_("Quantity"),
+        help_text=_("Amount of target currency sold"),
+    )
+    unit_price = models.DecimalField(
+        max_digits=42,
+        decimal_places=30,
+        verbose_name=_("Unit Price"),
+        help_text=_("Price per unit of target currency in payment currency"),
+    )
+    notes = models.TextField(blank=True, null=True, verbose_name=_("Notes"))
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = _("DCA Sell")
+        verbose_name_plural = _("DCA Sells")
+        ordering = ["-date"]
+
+    def __str__(self):
+        return f"{self.strategy.name} - Sell {self.date}"
+
+    def total_received(self):
+        """Total payment currency received from this sell."""
+        return self.quantity * self.unit_price
+
+    def realized_profit_loss(self):
+        """
+        Realized P/L for this specific sell using FIFO matching.
+
+        Walks through buy entries in chronological order and matches
+        them against the sold quantity, returning the sum of
+        (sell_unit_price - buy_unit_price) * matched_qty for each lot.
+        """
+        lots = self.strategy._fifo_lots()
+        return sum(
+            lot["realized_pl"] for lot in lots if lot["sell"].pk == self.pk
+        )
