@@ -15,6 +15,7 @@ PROVIDER_MAPPING = {
     "coingecko_pro": providers.CoinGeckoProProvider,
     "transitive": providers.TransitiveRateProvider,
     "frankfurter": providers.FrankfurterProvider,
+    "exchangeratehost": providers.ExchangeRateHostProvider,
     "twelvedata": providers.TwelveDataProvider,
     "twelvedatamarkets": providers.TwelveDataMarketsProvider,
 }

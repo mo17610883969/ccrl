@@ -103,6 +103,7 @@ class ExchangeRateService(models.Model):
         COINGECKO_PRO = "coingecko_pro", "CoinGecko (Pro)"
         TRANSITIVE = "transitive", "Transitive (Calculated from Existing Rates)"
         FRANKFURTER = "frankfurter", "Frankfurter"
+        EXCHANGERATEHOST = "exchangeratehost", "ExchangeRate.host"
         TWELVEDATA = "twelvedata", "TwelveData"
         TWELVEDATA_MARKETS = "twelvedatamarkets", "TwelveData Markets"
 
