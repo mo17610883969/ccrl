@@ -1472,7 +1472,13 @@ class Season(Media):
             if episode["episode_number"] <= latest_watched_ep_num:
                 continue
 
-            if app.helpers.is_released_date(episode.get("air_date"), current_date):
+            air_date = episode.get("air_date")
+
+            # Treat null air_date as already released so specials with
+            # unknown dates don't prevent a season from completing.
+            if air_date is None or app.helpers.is_released_date(
+                air_date, current_date
+            ):
                 released_remaining_exists = True
             else:
                 unreleased_remaining_exists = True
@@ -1684,8 +1690,12 @@ class Season(Media):
             if episode["episode_number"] <= latest_watched_ep_num:
                 break
 
-            if not app.helpers.is_released_date(
-                episode.get("air_date"),
+            air_date = episode.get("air_date")
+
+            # Treat null air_date as already released so specials with
+            # unknown dates don't prevent a season from completing.
+            if air_date is not None and not app.helpers.is_released_date(
+                air_date,
                 current_date,
             ):
                 continue

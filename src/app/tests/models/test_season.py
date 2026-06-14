@@ -595,10 +595,12 @@ class SeasonStatusTests(TestCase):
         self.season.refresh_from_db()
         self.tv.refresh_from_db()
 
+        # ep1 (2020) is released, ep3 (None) is treated as released,
+        # ep2 (2999) is unreleased — so season stays IN_PROGRESS.
         self.assertEqual(self.season.status, Status.IN_PROGRESS.value)
         self.assertEqual(self.tv.status, Status.IN_PROGRESS.value)
-        self.assertEqual(self.season.episodes.count(), 1)
-        self.assertEqual(self.season.progress, 1)
+        self.assertEqual(self.season.episodes.count(), 2)
+        self.assertEqual(self.season.progress, 2)
         self.assertTrue(
             UserMessage.objects.filter(
                 user=self.user,
@@ -611,7 +613,7 @@ class SeasonStatusTests(TestCase):
             UserMessage.objects.filter(
                 user=self.user,
                 level=UserMessageLevel.INFO,
-                message=f"{self.season} had 1 released episode marked as watched "
+                message=f"{self.season} had 2 released episodes marked as watched "
                 "automatically.",
             ).exists(),
         )
@@ -852,7 +854,7 @@ class SeasonGetRemainingEpsQuickWatchDateTests(TestCase):
 
         for ep in episodes:
             self.assertIsNotNone(ep.end_date)
-        self.assertEqual(len(episodes), 2)
+        self.assertEqual(len(episodes), 3)
 
     @patch("app.models.Season.get_episode_item")
     def test_get_remaining_eps_no_date(self, mock_get_episode_item):
@@ -878,7 +880,7 @@ class SeasonGetRemainingEpsQuickWatchDateTests(TestCase):
 
         for ep in episodes:
             self.assertIsNone(ep.end_date)
-        self.assertEqual(len(episodes), 2)
+        self.assertEqual(len(episodes), 3)
 
     @patch("app.models.Season.get_episode_item")
     def test_get_remaining_eps_release_date(self, mock_get_episode_item):
@@ -887,7 +889,7 @@ class SeasonGetRemainingEpsQuickWatchDateTests(TestCase):
         self.user.save()
 
         episode_items = []
-        for i in range(1, 3):
+        for i in range(1, 4):
             item = Item.objects.create(
                 media_id="1668",
                 source=Sources.TMDB.value,
@@ -906,14 +908,16 @@ class SeasonGetRemainingEpsQuickWatchDateTests(TestCase):
             timezone.localdate(),
         )
 
-        # Only released episodes are returned, in reverse order (2, 1)
-        self.assertEqual(len(episodes), 2)
-        self.assertEqual(episodes[0].end_date, datetime(1994, 9, 29, tzinfo=UTC))
-        self.assertEqual(episodes[1].end_date, datetime(1994, 9, 22, tzinfo=UTC))
+        # All episodes are returned in reverse order (3, 2, 1)
+        # ep3 has null air_date → treated as released, end_date is None
+        self.assertEqual(len(episodes), 3)
+        self.assertIsNone(episodes[0].end_date)
+        self.assertEqual(episodes[1].end_date, datetime(1994, 9, 29, tzinfo=UTC))
+        self.assertEqual(episodes[2].end_date, datetime(1994, 9, 22, tzinfo=UTC))
 
     @patch("app.models.providers.services.get_media_metadata")
     def test_season_completion_with_no_date(self, mock_get_metadata):
-        """Integration test: completing a season with NO_DATE preference."""
+        """Integration test: completing a season with NO_DATE preference and null air_dates."""
         self.user.quick_watch_date = self.QuickWatchDateChoices.NO_DATE
         self.user.save()
 
@@ -929,7 +933,7 @@ class SeasonGetRemainingEpsQuickWatchDateTests(TestCase):
         self.season.save()
 
         episodes = Episode.objects.filter(related_season=self.season)
-        self.assertEqual(episodes.count(), 0)
+        self.assertEqual(episodes.count(), 2)
 
     @patch("app.models.providers.services.get_media_metadata")
     def test_season_completion_with_release_date(self, mock_get_metadata):
@@ -962,3 +966,173 @@ class SeasonGetRemainingEpsQuickWatchDateTests(TestCase):
         self.assertEqual(episodes.count(), 2)
         self.assertEqual(episodes[0].end_date, datetime(1994, 9, 22, tzinfo=UTC))
         self.assertEqual(episodes[1].end_date, datetime(1994, 9, 29, tzinfo=UTC))
+
+
+class SeasonNullAirDateTests(TestCase):
+    """Test that null air_date episodes don't block season completion."""
+
+    def setUp(self):
+        """Create a user, TV show, and season for testing."""
+        self.user = get_user_model().objects.create_user(
+            username="null_air_test",
+            password="12345",
+        )
+
+        self.tv_item = Item.objects.create(
+            media_id="999",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.TV.value,
+            title="Null Air Show",
+            image="http://example.com/image.jpg",
+        )
+        self.tv = TV.objects.create(
+            item=self.tv_item,
+            user=self.user,
+            status=Status.PLANNING.value,
+        )
+
+        self.season_item = Item.objects.create(
+            media_id="999",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.SEASON.value,
+            title="Null Air Show",
+            image="http://example.com/image.jpg",
+            season_number=1,
+        )
+        self.season = Season.objects.create(
+            item=self.season_item,
+            user=self.user,
+            related_tv=self.tv,
+            status=Status.PLANNING.value,
+        )
+
+        self.current_date = timezone.localdate()
+
+    def _make_metadata(self, episodes):
+        return {"episodes": episodes, "image": "season_img.jpg"}
+
+    def test_completion_status_all_null_dates(self):
+        """All episodes with null air_date should allow COMPLETED status."""
+        metadata = self._make_metadata([
+            {"episode_number": 1, "image": "img1.jpg", "air_date": None},
+            {"episode_number": 2, "image": "img2.jpg", "air_date": None},
+            {"episode_number": 3, "image": "img3.jpg", "air_date": None},
+        ])
+
+        status = self.season.get_completion_status(
+            metadata,
+            unreleased_only_status=Status.IN_PROGRESS.value,
+            current_date=self.current_date,
+        )
+
+        self.assertEqual(status, Status.COMPLETED.value)
+
+    def test_completion_status_mixed_released_and_null(self):
+        """Released + null air_date episodes should allow COMPLETED status."""
+        metadata = self._make_metadata([
+            {
+                "episode_number": 1,
+                "image": "img1.jpg",
+                "air_date": datetime(2020, 1, 1, tzinfo=UTC),
+            },
+            {"episode_number": 2, "image": "img2.jpg", "air_date": None},
+            {
+                "episode_number": 3,
+                "image": "img3.jpg",
+                "air_date": datetime(2021, 6, 15, tzinfo=UTC),
+            },
+        ])
+
+        status = self.season.get_completion_status(
+            metadata,
+            unreleased_only_status=Status.IN_PROGRESS.value,
+            current_date=self.current_date,
+        )
+
+        self.assertEqual(status, Status.COMPLETED.value)
+
+    def test_completion_status_future_and_null(self):
+        """Future episodes block completion even with null-date episodes present."""
+        metadata = self._make_metadata([
+            {
+                "episode_number": 1,
+                "image": "img1.jpg",
+                "air_date": datetime(2020, 1, 1, tzinfo=UTC),
+            },
+            {"episode_number": 2, "image": "img2.jpg", "air_date": None},
+            {
+                "episode_number": 3,
+                "image": "img3.jpg",
+                "air_date": datetime(2999, 1, 1, tzinfo=UTC),
+            },
+        ])
+
+        status = self.season.get_completion_status(
+            metadata,
+            unreleased_only_status=Status.IN_PROGRESS.value,
+            current_date=self.current_date,
+        )
+
+        # Future ep3 keeps the season from completing
+        self.assertNotEqual(status, Status.COMPLETED.value)
+
+    @patch("app.models.Season.get_episode_item")
+    def test_remaining_eps_all_null_dates(self, mock_get_episode_item):
+        """get_remaining_eps should return all episodes when all dates are null."""
+        metadata = self._make_metadata([
+            {"episode_number": 1, "image": "img1.jpg", "air_date": None},
+            {"episode_number": 2, "image": "img2.jpg", "air_date": None},
+        ])
+
+        for i in (2, 1):
+            mock_get_episode_item.return_value = Item.objects.create(
+                media_id="999",
+                source=Sources.TMDB.value,
+                media_type=MediaTypes.EPISODE.value,
+                title=f"Episode {i}",
+                image=f"img{i}.jpg",
+                season_number=1,
+                episode_number=i,
+            )
+
+        episodes = self.season.get_remaining_eps(metadata, self.current_date)
+
+        self.assertEqual(len(episodes), 2)
+
+    @patch("app.models.Season.get_episode_item")
+    def test_remaining_eps_future_skipped_null_included(self, mock_get_episode_item):
+        """get_remaining_eps should skip future eps but include null-date eps."""
+        metadata = self._make_metadata([
+            {
+                "episode_number": 1,
+                "image": "img1.jpg",
+                "air_date": datetime(2020, 1, 1, tzinfo=UTC),
+            },
+            {"episode_number": 2, "image": "img2.jpg", "air_date": None},
+            {
+                "episode_number": 3,
+                "image": "img3.jpg",
+                "air_date": datetime(2999, 1, 1, tzinfo=UTC),
+            },
+        ])
+
+        items = []
+        for i in (2, 1):
+            item = Item.objects.create(
+                media_id="999",
+                source=Sources.TMDB.value,
+                media_type=MediaTypes.EPISODE.value,
+                title=f"Episode {i}",
+                image=f"img{i}.jpg",
+                season_number=1,
+                episode_number=i,
+            )
+            items.append(item)
+        mock_get_episode_item.side_effect = items
+
+        episodes = self.season.get_remaining_eps(metadata, self.current_date)
+
+        # ep3 (future) is skipped; ep2 (null) and ep1 (released) are included
+        self.assertEqual(len(episodes), 2)
+        ep_numbers = {ep.item.episode_number for ep in episodes}
+        self.assertEqual(ep_numbers, {1, 2})
