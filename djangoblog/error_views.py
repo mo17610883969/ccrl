@@ -13,7 +13,7 @@ from django.utils.translation import gettext_lazy as _
 logger = logging.getLogger(__name__)
 
 
-def render_error_page(request, status_code, message, exception=None):
+def render_error_page(request, status_code, message, exception=None, extra_context=None):
     """
     通用错误页面渲染函数
 
@@ -24,6 +24,8 @@ def render_error_page(request, status_code, message, exception=None):
         status_code: HTTP 状态码（404, 403, 500等）
         message: 错误消息（支持国际化）
         exception: 异常对象（可选），会被记录到日志
+        extra_context: 额外的模板上下文（可选）。错误页面模板被
+            404/403/500 共用，仅在需要时（如 404 推荐内容）传入。
 
     Returns:
         HttpResponse: 渲染后的错误页面
@@ -42,22 +44,46 @@ def render_error_page(request, status_code, message, exception=None):
             }
         )
 
+    context = {
+        'message': message,
+        'statuscode': str(status_code)
+    }
+    if extra_context:
+        context.update(extra_context)
+
     return render(
         request,
         'blog/error_page.html',
-        {
-            'message': message,
-            'statuscode': str(status_code)
-        },
+        context,
         status=status_code
     )
+
+
+def get_popular_articles(limit=5):
+    """
+    获取热门文章（按浏览量降序的已发布文章）
+
+    用于 404 页面向迷路的访客推荐内容。查询条件与侧边栏“热门文章”
+    保持一致，并命中 Article 的 (status, -views) 索引。
+
+    Args:
+        limit: 返回的文章数量，默认 5
+
+    Returns:
+        QuerySet[Article]: 浏览量最高的若干已发布文章
+    """
+    from blog.models import Article
+    return Article.objects.filter(
+        status='p'
+    ).select_related('author', 'category').order_by('-views')[:limit]
 
 
 def page_not_found_view(request, exception, template_name='blog/error_page.html'):
     """
     404 错误页面处理器
 
-    当用户访问不存在的页面时显示
+    当用户访问不存在的页面时显示，并额外推荐热门文章帮助访客
+    快速找到有用内容（仅 404 页面展示推荐内容）。
 
     Args:
         request: HTTP 请求对象
@@ -71,7 +97,8 @@ def page_not_found_view(request, exception, template_name='blog/error_page.html'
         request,
         404,
         _('Sorry, the page you requested is not found, please click the home page to see other?'),
-        exception
+        exception,
+        extra_context={'hot_articles': get_popular_articles(5)}
     )
 
 

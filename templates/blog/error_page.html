@@ -28,7 +28,7 @@
     <div class="mx-auto max-w-6xl px-4 py-4 lg:px-6 lg:py-6">
         <div class="grid gap-6 lg:grid-cols-[1fr_300px]">
             <main>
-                <div class="flex items-center justify-center min-h-[60vh]">
+                <div class="flex items-center justify-center {% if statuscode == '404' %}min-h-[40vh] pt-8{% else %}min-h-[60vh]{% endif %}">
                     <div class="text-center px-4">
                         {# Error code #}
                         {% if statuscode %}
@@ -55,6 +55,58 @@
                         </div>
                     </div>
                 </div>
+
+                {# 404 only: help lost visitors find content with search + popular articles #}
+                {% if statuscode == '404' %}
+                    <div id="error-recommendations" class="mx-auto max-w-xl px-4 pb-10">
+                        {# Search box #}
+                        <form action="{% url 'search' %}" method="get"
+                              class="flex items-center gap-2 rounded-lg border border-border bg-card px-4 py-2.5 shadow-sm transition-colors focus-within:border-primary/40 focus-within:ring-2 focus-within:ring-primary/20">
+                            <svg class="size-5 shrink-0 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                      d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                            </svg>
+                            <input name="q" type="search"
+                                   placeholder="{% trans 'Search articles...' %}"
+                                   aria-label="{% trans 'Search articles' %}"
+                                   class="flex-1 min-w-0 appearance-none bg-transparent p-0 border-0 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"/>
+                            <button type="submit"
+                                    class="shrink-0 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90">
+                                {% trans 'Search' %}
+                            </button>
+                        </form>
+
+                        {# Popular articles #}
+                        {% if hot_articles %}
+                            <div class="mt-10 text-left">
+                                <h2 class="mb-4 flex items-center gap-2 text-base font-semibold text-foreground">
+                                    <svg class="size-4 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                              d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/>
+                                    </svg>
+                                    {% trans 'Popular Articles' %}
+                                </h2>
+                                <ul class="m-0 flex flex-col gap-3 p-0 list-none">
+                                    {% for a in hot_articles %}
+                                        <li class="flex gap-3">
+                                            <span class="flex size-5 shrink-0 items-center justify-center rounded text-[11px] font-semibold {% if forloop.counter <= 3 %}text-primary{% else %}text-muted-foreground{% endif %}">
+                                                {{ forloop.counter }}
+                                            </span>
+                                            <a href="{{ a.get_absolute_url }}" class="group flex min-w-0 flex-col gap-1">
+                                                <span class="line-clamp-2 text-sm leading-snug text-foreground transition-colors group-hover:text-primary">
+                                                    {{ a.title }}
+                                                </span>
+                                                <span class="text-[11px] text-muted-foreground">
+                                                    {{ a.views }} {% trans 'views' %}
+                                                </span>
+                                            </a>
+                                        </li>
+                                    {% endfor %}
+                                </ul>
+                            </div>
+                        {% endif %}
+                    </div>
+                {% endif %}
             </main>
 
             {# Sidebar #}
