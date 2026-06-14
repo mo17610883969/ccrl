@@ -39,9 +39,15 @@
                hx-delete="{% url 'dca_strategy_delete' strategy_id=strategy.id %}"
                hx-trigger='confirmed'
                data-bypass-on-ctrl="true"
-               data-title="{% translate "Are you sure?" %}"
-               data-text="{% translate "You won't be able to revert this!" %}"
-               data-confirm-text="{% translate "Yes, delete it!" %}"
+               {% if strategy.owner != user and user in strategy.shared_with.all %}
+                 data-title="{% translate "Stop sharing this strategy?" %}"
+                 data-text="{% translate "This will only remove the strategy from your list. The owner and their entries won't be affected." %}"
+                 data-confirm-text="{% translate "Yes, remove it" %}"
+               {% else %}
+                 data-title="{% translate "Delete this strategy?" %}"
+                 data-text="{% translate "This will permanently delete the strategy and all of its entries. This action cannot be undone!" %}"
+                 data-confirm-text="{% translate "Yes, delete it!" %}"
+               {% endif %}
                _="install prompt_swal">
               <i class="fa-solid fa-trash fa-fw"></i>
             </a>
