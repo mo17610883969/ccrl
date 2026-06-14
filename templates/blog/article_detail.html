@@ -9,6 +9,20 @@
     <meta name="description" content="{{ seo_description|default:SITE_DESCRIPTION }}"/>
     <meta name="keywords" content="{{ seo_keywords|default:SITE_KEYWORDS }}"/>
     <link rel="canonical" href="{{ article.get_full_url }}"/>
+
+    {# Open Graph 标签（社交媒体分享卡片） #}
+    <meta property="og:type" content="{{ og_type|default:'article' }}"/>
+    <meta property="og:title" content="{{ og_title|default:article.title }}"/>
+    <meta property="og:description" content="{{ og_description|default:seo_description }}"/>
+    <meta property="og:image" content="{{ og_image }}"/>
+    <meta property="og:url" content="{{ og_url|default:article.get_full_url }}"/>
+    <meta property="og:site_name" content="{{ og_site_name|default:SITE_NAME }}"/>
+
+    {# Twitter Card 标签 #}
+    <meta name="twitter:card" content="{{ twitter_card|default:'summary_large_image' }}"/>
+    <meta name="twitter:title" content="{{ og_title|default:article.title }}"/>
+    <meta name="twitter:description" content="{{ og_description|default:seo_description }}"/>
+    <meta name="twitter:image" content="{{ og_image }}"/>
 {% endblock %}
 
 {% block content %}

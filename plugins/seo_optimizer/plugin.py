@@ -30,16 +30,12 @@ class SeoOptimizerPlugin(BasePlugin):
         description = strip_tags(html_content)
         description = ' '.join(description.split())
         description = Truncator(description).chars(150, truncate='...')
-        description_escaped = escape(description)
-        
-        # 增强的 Open Graph 标签
-        # 使用article.get_full_url确保与canonical一致
+
+        # article_url 供下方 JSON-LD 使用，并与 canonical 保持一致
         article_url = article.get_full_url()
+        # 基础 Open Graph / Twitter 标签由视图层(ArticleDetailView)与模板统一输出，
+        # 这里只补充文章专属的 article:* 元数据，避免产生重复的 og:* 标签。
         meta_tags = f'''
-        <meta property="og:type" content="article"/>
-        <meta property="og:title" content="{escape(article.title)}"/>
-        <meta property="og:description" content="{description_escaped}"/>
-        <meta property="og:url" content="{article_url}"/>
         <meta property="article:published_time" content="{article.pub_time.isoformat()}"/>
         <meta property="article:modified_time" content="{article.last_modify_time.isoformat()}"/>
         <meta property="article:author" content="{escape(article.author.username)}"/>
@@ -47,7 +43,6 @@ class SeoOptimizerPlugin(BasePlugin):
         '''
         for tag in article.tags.all():
             meta_tags += f'<meta property="article:tag" content="{escape(tag.name)}"/>'
-        meta_tags += f'<meta property="og:site_name" content="{escape(blog_setting.site_name)}"/>'
 
         # JSON-LD 结构化数据
         structured_data = {
