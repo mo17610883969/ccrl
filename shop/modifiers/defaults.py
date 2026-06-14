@@ -1,6 +1,7 @@
 from decimal import Decimal
 from django.utils.translation import gettext_lazy as _
 from shop import messages
+from shop.conf import app_settings
 from shop.exceptions import ProductNotAvailable
 from shop.money import AbstractMoney, Money
 from shop.modifiers.base import BaseCartModifier
@@ -30,6 +31,16 @@ class DefaultCartModifier(BaseCartModifier):
             message = _("The ordered quantity for item '{product_name}' has been adjusted to "\
                         "{quantity} which is the maximum, currently available in stock.").\
                         format(product_name=cart_item.product.product_name, quantity=availability.quantity)
+            messages.info(request, message, title=_("Verify Quantity"), delay=5)
+        max_purchase_quantity = app_settings.MAX_PURCHASE_QUANTITY
+        if cart_item.quantity > max_purchase_quantity:
+            if raise_exception:
+                raise ProductNotAvailable(cart_item.product)
+            cart_item.quantity = max_purchase_quantity
+            cart_item.save(update_fields=['quantity'])
+            message = _("The ordered quantity for item '{product_name}' has been adjusted to "\
+                        "{quantity} which is the maximum purchase quantity allowed.").\
+                        format(product_name=cart_item.product.product_name, quantity=max_purchase_quantity)
             messages.info(request, message, title=_("Verify Quantity"), delay=5)
         return super().pre_process_cart_item(cart, cart_item, request, raise_exception)
 
