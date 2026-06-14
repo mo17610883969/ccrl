@@ -286,3 +286,66 @@ class PinTests(APITestCase):
         uri = reverse("pin-detail", kwargs={"pk": pin.pk})
         self.client.delete(uri)
         self.assertEqual(Pin.objects.count(), 0)
+
+
+class PinDiscoverTests(APITestCase):
+
+    def setUp(self):
+        super(PinDiscoverTests, self).setUp()
+        self.owner = create_user("default")
+        self.non_owner = create_user("non_owner")
+
+        self.public_pin = self._create_pin(self.owner, private=False)
+        self.private_pin = self._create_pin(self.owner, private=True)
+        self.other_public_pin = self._create_pin(self.non_owner, private=False)
+
+        self.url = reverse("pin-discover")
+
+    def tearDown(self):
+        _teardown_models()
+
+    @staticmethod
+    def _create_pin(user, private):
+        image = create_image()
+        pin = create_pin(user, image=image, tags=[])
+        if private:
+            pin.private = private
+            pin.save()
+        return pin
+
+    @staticmethod
+    def _ids(resp):
+        return [item["id"] for item in resp.json()]
+
+    def test_discover_excludes_private_pins_for_anonymous(self):
+        resp = self.client.get(self.url)
+        self.assertEqual(resp.status_code, 200, resp.content)
+        ids = self._ids(resp)
+        self.assertIn(self.public_pin.id, ids)
+        self.assertIn(self.other_public_pin.id, ids)
+        self.assertNotIn(self.private_pin.id, ids)
+
+    def test_discover_excludes_others_private_pins_for_non_owner(self):
+        self.client.login(username=self.non_owner.username, password="password")
+        resp = self.client.get(self.url)
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertNotIn(self.private_pin.id, self._ids(resp))
+
+    def test_discover_includes_own_private_pin_for_owner(self):
+        self.client.login(username=self.owner.username, password="password")
+        resp = self.client.get(self.url)
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertIn(self.private_pin.id, self._ids(resp))
+
+    def test_discover_respects_limit_query_param(self):
+        for _ in range(3):
+            self._create_pin(self.owner, private=False)
+        resp = self.client.get(self.url, {"limit": 2})
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertEqual(len(resp.json()), 2, resp.content)
+
+    def test_discover_invalid_limit_falls_back_to_default(self):
+        resp = self.client.get(self.url, {"limit": "not-a-number"})
+        self.assertEqual(resp.status_code, 200, resp.content)
+        # Only the two public pins are returned; the private pin is excluded.
+        self.assertEqual(len(resp.json()), 2, resp.content)
