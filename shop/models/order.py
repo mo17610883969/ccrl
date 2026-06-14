@@ -310,12 +310,20 @@ class BaseOrder(models.Model, metaclass=WorkflowMixinMetaclass):
         """
         for order_item in self.items.all():
             extra = dict(order_item.extra)
-            extra.pop('rows', None)
+            # The frozen modifier extra_rows (taxes, shipping, etc.) are settlement data, not part
+            # of the product's identity, so they must not take part in the `is_in_cart` matching.
+            # They are preserved separately and restored into the cart item's `extra` dict below, so
+            # that a subsequent checkout can render a complete summary. Note: they must stay in the
+            # persisted `extra` dict and never be written to `cart_item.extra_rows`, which is
+            # recomputed dynamically by the modifier pipeline on every `cart_item.update()`.
+            rows = extra.pop('rows', None)
             extra.update(product_code=order_item.product_code)
             cart_item = order_item.product.is_in_cart(cart, **extra)
             if cart_item:
                 cart_item.quantity = max(cart_item.quantity, order_item.quantity)
             else:
+                if rows is not None:
+                    extra.update(rows=rows)
                 cart_item = CartItemModel(cart=cart, product=order_item.product,
                                           product_code=order_item.product_code,
                                           quantity=order_item.quantity, extra=extra)
