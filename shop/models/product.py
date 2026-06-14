@@ -49,12 +49,19 @@ class Availability:
         :param limited_offer:
             If ``True``, sell the product until the point in time specified by ``latest``. After
             that period, the product will not be available anymore.
+
+        :param remaining_stock:
+            Number of items still sellable after deducting the quantity reserved by other pending
+            carts. For products without managed availability this is left as ``None``.
         """
         tzinfo = timezone.get_current_timezone()
         self.earliest = kwargs.get('earliest', timezone.datetime.min.replace(tzinfo=tzinfo))
         self.latest = kwargs.get('latest', timezone.datetime.max.replace(tzinfo=tzinfo))
         quantity = kwargs.get('quantity', app_settings.MAX_PURCHASE_QUANTITY)
         self.quantity = min(quantity, app_settings.MAX_PURCHASE_QUANTITY)
+        remaining_stock = kwargs.get('remaining_stock')
+        self.remaining_stock = remaining_stock if remaining_stock is None \
+            else min(remaining_stock, app_settings.MAX_PURCHASE_QUANTITY)
         self.sell_short = bool(kwargs.get('sell_short', False))
         self.limited_offer = bool(kwargs.get('limited_offer', False))
         self.inventory = bool(kwargs.get('inventory', None))
@@ -79,7 +86,7 @@ class AvailableProductMixin:
         to the cart, but then is unable to purchase, because someone else bought it in the
         meantime.
         """
-        return Availability(quantity=self.quantity)
+        return Availability(quantity=self.quantity, remaining_stock=self.quantity)
 
     def deduct_from_stock(self, quantity, **kwargs):
         if quantity > self.quantity:
@@ -128,6 +135,7 @@ class BaseReserveProductMixin:
         availability = super().get_availability(request, **kwargs)
         cart_items = CartItemModel.objects.filter(product=self).values('quantity')
         availability.quantity -= cart_items.aggregate(sum=Coalesce(Sum('quantity'), 0))['sum']
+        availability.remaining_stock = availability.quantity
         return availability
 
 
