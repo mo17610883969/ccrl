@@ -3936,13 +3936,11 @@ class Subscription(models.Model):
             delta = relativedelta(until_lower, start_upper) # XXX inverted
             estimated = 0
             if period_type == Plan.HOURLY:
-                # Integer division?
-                estimated = (start_upper - until_lower).total_seconds() // 3600
+                estimated = int((until_lower - start_upper).total_seconds() // 3600)
             elif period_type == Plan.DAILY:
-                estimated = (start_upper - until_lower).days
+                estimated = (until_lower - start_upper).days
             elif period_type == Plan.WEEKLY:
-                # Integer division?
-                estimated = (start_upper - until_lower).days // 7
+                estimated = (until_lower - start_upper).days // 7
             elif period_type == Plan.MONTHLY:
                 estimated = delta.years * 12 + delta.months
             elif period_type == Plan.YEARLY:
