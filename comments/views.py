@@ -44,7 +44,7 @@ class CommentPostView(AuthenticatedFormView):
         article_id = self.kwargs['article_id']
         article = get_object_or_404(Article, pk=article_id)
 
-        if article.comment_status == 'c' or article.status == 'c':
+        if article.comment_status == 'c' or article.status == 'd':
             raise ValidationError("该文章评论已关闭.")
         comment = form.save(False)
         comment.article = article

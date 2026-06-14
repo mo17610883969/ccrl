@@ -107,3 +107,59 @@ class CommentsTest(TransactionTestCase):
 
         from comments.utils import send_comment_email
         send_comment_email(comment)
+
+    def test_comment_on_draft_article(self):
+        """Draft articles should not allow comments."""
+        self.client.login(username='liangliangyy1', password='liangliangyy1')
+
+        category = Category()
+        category.name = "category_draft_test"
+        category.save()
+
+        article = Article()
+        article.title = "draft_article_title"
+        article.body = "draft_article_body"
+        article.author = self.user
+        article.category = category
+        article.type = 'a'
+        article.status = 'd'  # Draft
+        article.save()
+
+        comment_url = reverse(
+            'comments:postcomment', kwargs={
+                'article_id': article.id})
+
+        response = self.client.post(comment_url, {
+            'body': 'should not be allowed'
+        })
+        # Should get a validation error (not a 302 redirect)
+        self.assertNotEqual(response.status_code, 302)
+        self.assertEqual(Comment.objects.filter(article=article).count(), 0)
+
+    def test_comment_on_closed_comment_article(self):
+        """Articles with closed comments should not allow comments."""
+        self.client.login(username='liangliangyy1', password='liangliangyy1')
+
+        category = Category()
+        category.name = "category_closed_test"
+        category.save()
+
+        article = Article()
+        article.title = "closed_comment_article"
+        article.body = "closed_comment_body"
+        article.author = self.user
+        article.category = category
+        article.type = 'a'
+        article.status = 'p'
+        article.comment_status = 'c'  # Comments closed
+        article.save()
+
+        comment_url = reverse(
+            'comments:postcomment', kwargs={
+                'article_id': article.id})
+
+        response = self.client.post(comment_url, {
+            'body': 'should not be allowed'
+        })
+        self.assertNotEqual(response.status_code, 302)
+        self.assertEqual(Comment.objects.filter(article=article).count(), 0)
