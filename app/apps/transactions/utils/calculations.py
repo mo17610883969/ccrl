@@ -5,7 +5,7 @@ from django.db.models import Q, Sum, Case, When, Value, F
 from django.db.models.functions import Coalesce
 
 from apps.transactions.models import Transaction
-from apps.currencies.utils.convert import convert
+from apps.currencies.utils.convert import ConversionStatus, convert
 from apps.currencies.models import Currency
 
 
@@ -158,6 +158,7 @@ def calculate_currency_totals(
                     "suffix": exchange_currency_obj_for_this_total.suffix,
                 }
             }
+            any_converted = False
             for field in [
                 "expense_current",
                 "expense_projected",
@@ -167,23 +168,34 @@ def calculate_currency_totals(
                 "total_projected",
                 "total_final",
             ]:
-                amount_to_convert = currency_data[field]
-                converted_val, _, _, _ = convert(
-                    amount=amount_to_convert,
+                conversion = convert(
+                    amount=currency_data[field],
                     from_currency=from_currency_obj,
                     to_currency=exchange_currency_obj_for_this_total,
                 )
-                exchanged_details[field] = (
-                    converted_val if converted_val is not None else Decimal("0")
-                )
+                # Only record a value when the conversion produced one. A missing
+                # rate (NO_RATE) leaves the field out so the totals/percentages
+                # computed downstream never mistake it for a real zero.
+                if conversion.status in (
+                    ConversionStatus.CONVERTED,
+                    ConversionStatus.ZERO_AMOUNT,
+                ):
+                    exchanged_details[field] = conversion.amount
+                    any_converted = True
 
-            currency_data["exchanged"] = exchanged_details
+            if any_converted:
+                currency_data["exchanged"] = exchanged_details
 
-            if exchange_currency_obj_for_this_total.id not in currencies_using_exchange:
-                currencies_using_exchange[exchange_currency_obj_for_this_total.id] = []
-            currencies_using_exchange[exchange_currency_obj_for_this_total.id].append(
-                {"currency_id": currency_id, "exchanged": exchanged_details}
-            )
+                if (
+                    exchange_currency_obj_for_this_total.id
+                    not in currencies_using_exchange
+                ):
+                    currencies_using_exchange[
+                        exchange_currency_obj_for_this_total.id
+                    ] = []
+                currencies_using_exchange[
+                    exchange_currency_obj_for_this_total.id
+                ].append({"currency_id": currency_id, "exchanged": exchanged_details})
 
         result[currency_id] = currency_data
 
@@ -248,11 +260,15 @@ def calculate_currency_totals(
                         "total_projected",
                         "total_final",
                     ]:
-                        converted_val, _, _, _ = convert(
+                        conversion = convert(
                             Decimal("0"), db_currency, db_currency.exchange_currency
                         )
+                        # Amount is always zero here, so this is a known zero
+                        # (never a missing rate).
                         exchanged_details_for_db_currency[field] = (
-                            converted_val if converted_val is not None else Decimal("0")
+                            conversion.amount
+                            if conversion.amount is not None
+                            else Decimal("0")
                         )
 
                     currency_data_for_db_currency["exchanged"] = (
@@ -570,19 +586,24 @@ def calculate_account_totals(transactions_queryset, ignore_empty=False):
                 "total_projected",
                 "total_final",
             ]:
-                amount, prefix, suffix, decimal_places = convert(
+                conversion = convert(
                     amount=account_data[field],
                     from_currency=currency,
                     to_currency=exchange_currency,
                 )
 
-                if amount is not None:
-                    exchanged[field] = amount
+                # Record real values (including zero); omit fields with no rate so
+                # they are not shown as a misleading zero.
+                if conversion.status in (
+                    ConversionStatus.CONVERTED,
+                    ConversionStatus.ZERO_AMOUNT,
+                ):
+                    exchanged[field] = conversion.amount
                     if "currency" not in exchanged:
                         exchanged["currency"] = {
-                            "prefix": prefix,
-                            "suffix": suffix,
-                            "decimal_places": decimal_places,
+                            "prefix": conversion.prefix,
+                            "suffix": conversion.suffix,
+                            "decimal_places": conversion.decimal_places,
                             "code": exchange_currency.code,
                             "name": exchange_currency.name,
                         }

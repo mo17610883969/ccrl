@@ -6,7 +6,7 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from apps.common.models import SharedObject, SharedObjectManager
-from apps.currencies.utils.convert import convert, get_exchange_rate
+from apps.currencies.utils.convert import ConversionStatus, convert, get_exchange_rate
 
 
 class DCAStrategy(SharedObject):
@@ -55,8 +55,19 @@ class DCAStrategy(SharedObject):
         return self.entries.count()
 
     def current_total_value(self):
-        """Calculate current total value of all entries"""
-        return sum(entry.current_value() for entry in self.entries.all())
+        """Calculate current total value of all entries.
+
+        Entries whose value cannot be determined (no exchange rate) are skipped,
+        so a single missing rate does not blank out the whole total.
+        """
+        return sum(
+            (
+                value
+                for entry in self.entries.all()
+                if (value := entry.current_value()) is not None
+            ),
+            Decimal("0"),
+        )
 
     def total_profit_loss(self):
         """Calculate total P/L in payment currency"""
@@ -198,25 +209,44 @@ class DCAEntry(models.Model):
     def current_value(self):
         """
         Calculate current value of received amount in payment currency
-        using latest exchange rate
+        using latest exchange rate.
+
+        Returns ``None`` when no exchange rate is available, so callers can tell
+        "value unknown" apart from an actual zero value.
         """
         if not self.amount_received:
             return Decimal("0")
 
-        amount, _, _, _ = convert(
+        result = convert(
             self.amount_received,
             self.strategy.target_currency,
             self.strategy.payment_currency,
         )
 
-        return amount or Decimal("0")
+        if result.status == ConversionStatus.NO_RATE:
+            return None
+
+        # CONVERTED, ZERO_AMOUNT or SAME_CURRENCY: amount is a known value.
+        return result.amount
 
     def profit_loss(self):
-        """Calculate P/L in payment currency"""
-        return self.current_value() - self.amount_paid
+        """Calculate P/L in payment currency.
+
+        Returns ``None`` when the current value is unknown (missing rate).
+        """
+        current_value = self.current_value()
+        if current_value is None:
+            return None
+        return current_value - self.amount_paid
 
     def profit_loss_percentage(self):
-        """Calculate P/L percentage"""
+        """Calculate P/L percentage.
+
+        Returns ``None`` when the P/L is unknown (missing rate).
+        """
+        profit_loss = self.profit_loss()
+        if profit_loss is None:
+            return None
         if self.amount_paid:
-            return (self.profit_loss() / self.amount_paid) * Decimal("100")
+            return (profit_loss / self.amount_paid) * Decimal("100")
         return Decimal("0")

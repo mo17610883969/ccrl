@@ -14,7 +14,7 @@ from apps.common.models import (
     SharedObjectManager,
 )
 from apps.common.templatetags.decimal import drop_trailing_zeros, localize_number
-from apps.currencies.utils.convert import convert
+from apps.currencies.utils.convert import ConversionStatus, convert
 from apps.transactions.storage import PrivateMediaStorage
 from apps.transactions.validators import validate_decimal_places, validate_non_negative
 from dateutil.relativedelta import relativedelta
@@ -449,32 +449,40 @@ class Transaction(OwnedObject):
 
     def exchanged_amount(self):
         if self.account.exchange_currency:
-            converted_amount, prefix, suffix, decimal_places = convert(
+            conversion = convert(
                 self.amount,
                 to_currency=self.account.exchange_currency,
                 from_currency=self.account.currency,
                 date=self.date,
             )
-            if converted_amount:
+            # Show real converted values (including a genuine zero); skip when no
+            # rate is available so a missing value is never shown as zero.
+            if conversion.status in (
+                ConversionStatus.CONVERTED,
+                ConversionStatus.ZERO_AMOUNT,
+            ):
                 return {
-                    "amount": converted_amount,
-                    "prefix": prefix,
-                    "suffix": suffix,
-                    "decimal_places": decimal_places,
+                    "amount": conversion.amount,
+                    "prefix": conversion.prefix,
+                    "suffix": conversion.suffix,
+                    "decimal_places": conversion.decimal_places,
                 }
         elif self.account.currency.exchange_currency:
-            converted_amount, prefix, suffix, decimal_places = convert(
+            conversion = convert(
                 self.amount,
                 to_currency=self.account.currency.exchange_currency,
                 from_currency=self.account.currency,
                 date=self.date,
             )
-            if converted_amount:
+            if conversion.status in (
+                ConversionStatus.CONVERTED,
+                ConversionStatus.ZERO_AMOUNT,
+            ):
                 return {
-                    "amount": converted_amount,
-                    "prefix": prefix,
-                    "suffix": suffix,
-                    "decimal_places": decimal_places,
+                    "amount": conversion.amount,
+                    "prefix": conversion.prefix,
+                    "suffix": conversion.suffix,
+                    "decimal_places": conversion.decimal_places,
                 }
 
         return None

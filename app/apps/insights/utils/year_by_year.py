@@ -6,7 +6,7 @@ from django.db.models import Sum, Case, When, Value
 from django.db.models.functions import Coalesce
 
 from apps.currencies.models import Currency
-from apps.currencies.utils.convert import convert
+from apps.currencies.utils.convert import ConversionStatus, convert
 from apps.transactions.models import Transaction
 
 
@@ -174,13 +174,13 @@ def get_year_by_year_data(group_by="categories"):
                 id=metric["account__currency__exchange_currency"]
             )
 
-            converted_amount, prefix, suffix, decimal_places = convert(
+            converted_amount, prefix, suffix, decimal_places, conversion_status = convert(
                 amount=final_total,
                 from_currency=from_currency,
                 to_currency=exchange_currency,
             )
 
-            if converted_amount is not None:
+            if conversion_status in (ConversionStatus.CONVERTED, ConversionStatus.ZERO_AMOUNT):
                 currency_data["exchanged"] = {
                     "final_total": converted_amount,
                     "currency": {
@@ -234,12 +234,12 @@ def get_year_by_year_data(group_by="categories"):
                 exchange_currency = Currency.objects.get(
                     id=currency_info[currency_id]["exchange_currency_id"]
                 )
-                converted_amount, prefix, suffix, decimal_places = convert(
+                converted_amount, prefix, suffix, decimal_places, conversion_status = convert(
                     amount=total_data["final_total"],
                     from_currency=from_currency,
                     to_currency=exchange_currency,
                 )
-                if converted_amount is not None:
+                if conversion_status in (ConversionStatus.CONVERTED, ConversionStatus.ZERO_AMOUNT):
                     total_data["exchanged"] = {
                         "final_total": converted_amount,
                         "currency": {
@@ -259,12 +259,12 @@ def get_year_by_year_data(group_by="categories"):
                 exchange_currency = Currency.objects.get(
                     id=currency_info[currency_id]["exchange_currency_id"]
                 )
-                converted_amount, prefix, suffix, decimal_places = convert(
+                converted_amount, prefix, suffix, decimal_places, conversion_status = convert(
                     amount=total_data["final_total"],
                     from_currency=from_currency,
                     to_currency=exchange_currency,
                 )
-                if converted_amount is not None:
+                if conversion_status in (ConversionStatus.CONVERTED, ConversionStatus.ZERO_AMOUNT):
                     total_data["exchanged"] = {
                         "final_total": converted_amount,
                         "currency": {
@@ -283,12 +283,12 @@ def get_year_by_year_data(group_by="categories"):
             exchange_currency = Currency.objects.get(
                 id=currency_info[currency_id]["exchange_currency_id"]
             )
-            converted_amount, prefix, suffix, decimal_places = convert(
+            converted_amount, prefix, suffix, decimal_places, conversion_status = convert(
                 amount=total_data["final_total"],
                 from_currency=from_currency,
                 to_currency=exchange_currency,
             )
-            if converted_amount is not None:
+            if conversion_status in (ConversionStatus.CONVERTED, ConversionStatus.ZERO_AMOUNT):
                 total_data["exchanged"] = {
                     "final_total": converted_amount,
                     "currency": {

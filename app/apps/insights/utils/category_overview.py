@@ -6,7 +6,7 @@ from django.db.models.functions import Coalesce
 
 from apps.transactions.models import Transaction
 from apps.currencies.models import Currency
-from apps.currencies.utils.convert import convert
+from apps.currencies.utils.convert import ConversionStatus, convert
 
 
 def get_categories_totals(
@@ -212,12 +212,12 @@ def get_categories_totals(
                 "total_projected",
                 "total_final",
             ]:
-                amount, prefix, suffix, decimal_places = convert(
+                amount, prefix, suffix, decimal_places, conversion_status = convert(
                     amount=currency_data[field],
                     from_currency=from_currency,
                     to_currency=exchange_currency,
                 )
-                if amount is not None:
+                if conversion_status in (ConversionStatus.CONVERTED, ConversionStatus.ZERO_AMOUNT):
                     exchanged[field] = amount
                     if "currency" not in exchanged:
                         exchanged["currency"] = {
@@ -308,12 +308,12 @@ def get_categories_totals(
                     "total_projected",
                     "total_final",
                 ]:
-                    amount, prefix, suffix, decimal_places = convert(
+                    amount, prefix, suffix, decimal_places, conversion_status = convert(
                         amount=tag_currency_data[field],
                         from_currency=from_currency,
                         to_currency=exchange_currency,
                     )
-                    if amount is not None:
+                    if conversion_status in (ConversionStatus.CONVERTED, ConversionStatus.ZERO_AMOUNT):
                         exchanged[field] = amount
                         if "currency" not in exchanged:
                             exchanged["currency"] = {
@@ -479,12 +479,12 @@ def get_categories_totals(
                             "total_projected",
                             "total_final",
                         ]:
-                            amount, prefix, suffix, decimal_places = convert(
+                            amount, prefix, suffix, decimal_places, conversion_status = convert(
                                 amount=entity_currency_data[field],
                                 from_currency=from_currency,
                                 to_currency=exchange_currency,
                             )
-                            if amount is not None:
+                            if conversion_status in (ConversionStatus.CONVERTED, ConversionStatus.ZERO_AMOUNT):
                                 exchanged[field] = amount
                                 if "currency" not in exchanged:
                                     exchanged["currency"] = {

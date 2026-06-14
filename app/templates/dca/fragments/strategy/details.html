@@ -94,14 +94,22 @@
                           :decimal_places="entry.strategy.payment_currency.decimal_places"></c-amount.display>
                     </td>
                     <td>
-                      <c-amount.display
-                          :amount="entry.current_value"
-                          :prefix="entry.strategy.payment_currency.prefix"
-                          :suffix="entry.strategy.payment_currency.suffix"
-                          :decimal_places="entry.strategy.payment_currency.decimal_places"></c-amount.display>
+                      {% if entry.current_value is None %}
+                        <span class="text-base-content/50"
+                              data-tippy-content="{% translate 'No exchange rate available' %}">&mdash;</span>
+                      {% else %}
+                        <c-amount.display
+                            :amount="entry.current_value"
+                            :prefix="entry.strategy.payment_currency.prefix"
+                            :suffix="entry.strategy.payment_currency.suffix"
+                            :decimal_places="entry.strategy.payment_currency.decimal_places"></c-amount.display>
+                      {% endif %}
                     </td>
                     <td>
-                      {% if entry.profit_loss_percentage > 0 %}
+                      {% if entry.profit_loss_percentage is None %}
+                        <span class="text-base-content/50"
+                              data-tippy-content="{% translate 'No exchange rate available' %}">&mdash;</span>
+                      {% elif entry.profit_loss_percentage > 0 %}
                         <span class="badge badge-success"><i
                             class="fa-solid fa-up-long"></i>{{ entry.profit_loss_percentage|floatformat:"2g" }}%</span>
                       {% elif entry.profit_loss_percentage < 0 %}
