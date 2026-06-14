@@ -414,6 +414,8 @@ class UpdateOrCreateTransactionRuleAction(models.Model):
 
         if self.search_tags:
             tags_value = simple.eval(self.search_tags)
+            if isinstance(tags_value, str) and "," in tags_value:
+                tags_value = [t.strip() for t in tags_value.split(",") if t.strip()]
             if isinstance(tags_value, (list, tuple)):
                 for tag in tags_value:
                     if isinstance(tag, int):
@@ -428,6 +430,10 @@ class UpdateOrCreateTransactionRuleAction(models.Model):
 
         if self.search_entities:
             entities_value = simple.eval(self.search_entities)
+            if isinstance(entities_value, str) and "," in entities_value:
+                entities_value = [
+                    e.strip() for e in entities_value.split(",") if e.strip()
+                ]
             if isinstance(entities_value, (list, tuple)):
                 for entity in entities_value:
                     if isinstance(entity, int):
