@@ -25,7 +25,8 @@
       {% if not forloop.last %},{% endif %}
 
     {% endfor %}
-    } }">
+    } }"
+    @scoreUpdated.window="if (sort === 'score') { let u = new URL('{% url 'medialist' target_user.username media_type %}', window.location.origin); u.searchParams.set('sort', sort); u.searchParams.set('status', status); u.searchParams.set('layout', layout); if (search) u.searchParams.set('search', search); htmx.ajax('GET', u.pathname + u.search, '{{ layout_class }}'); }">
 
     <!-- Form to manage state -->
     <form id="filter-form" class="hidden">

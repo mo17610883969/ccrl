@@ -11,6 +11,7 @@ from django.db import IntegrityError
 from django.db.models import prefetch_related_objects
 from django.http import Http404, HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_date
@@ -385,19 +386,39 @@ def update_media_score(request, media_type, instance_id):
     """Update the user's score for a media item."""
     media = helpers.get_owned_media_or_404(request, media_type, instance_id)
 
-    score = float(request.POST.get("score"))
-    media.score = score
+    raw_score = request.POST.get("score", "")
+    if raw_score == "" or raw_score is None:
+        media.score = None
+    else:
+        try:
+            score = float(raw_score)
+        except (ValueError, TypeError):
+            return HttpResponseBadRequest("Invalid score value")
+        if score < 0 or score > 10:
+            return HttpResponseBadRequest("Score must be between 0 and 10")
+        media.score = score
     media.save()
     logger.info(
         "%s score updated to %s",
         media,
-        score,
+        media.score,
     )
+
+    if request.headers.get("HX-Request"):
+        from_grid = request.POST.get("from_grid", "false").lower() == "true"
+        html = render_to_string(
+            "app/components/inline_score_display.html",
+            {"media": media, "media_type": media_type, "from_grid": from_grid},
+            request=request,
+        )
+        response = HttpResponse(html)
+        response["HX-Trigger"] = "scoreUpdated"
+        return response
 
     return JsonResponse(
         {
             "success": True,
-            "score": score,
+            "score": float(media.score) if media.score is not None else None,
         },
     )
 

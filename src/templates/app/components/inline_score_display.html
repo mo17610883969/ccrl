@@ -1,0 +1,99 @@
+{% load app_tags %}
+{#
+  Inline score editor component.
+  Used in both grid (media_card.html) and table (media_table_items.html).
+  HTMX swaps this in after a score update via outerHTML.
+
+  Context vars needed:
+    media        - media model instance
+    media_type   - string like "movie", "anime", etc.
+    from_grid    - (optional) bool, True when inside a grid card
+#}
+<div id="score-{{ media_type }}-{{ media.id }}"
+     x-data="{ editing: false, error: null }"
+     x-init="$el.addEventListener('htmx:responseError', () => { error = 'Failed to update score'; editing = false })"
+     class="{% if from_grid %}absolute {% if media.status %}top-10{% else %}top-2{% endif %} left-2{% else %}inline-flex items-center justify-center w-full{% endif %}">
+
+  {% if request.user == media.user %}
+    {# ===== Clickable score badge ===== #}
+    <button type="button"
+            @click="editing = !editing"
+            class="inline-flex items-center bg-gray-900/90 text-white text-xs px-2 py-1 rounded-md shadow-md cursor-pointer hover:ring-1 hover:ring-indigo-400 transition-all focus:outline-none focus:ring-1 focus:ring-indigo-400">
+      {% if media.score|show_media_score:user %}
+        {% include "app/icons/star.svg" with classes="w-4 h-4 text-yellow-400 mr-1 fill-current" %}
+        <span class="{% if from_grid %}text-sm{% endif %} text-white -mt-[3px]">{{ media.formatted_score }}</span>
+      {% else %}
+        {% include "app/icons/star.svg" with classes="w-4 h-4 text-gray-400 mr-1 fill-current" %}
+        {% if not from_grid %}<span class="text-gray-500 -mt-[3px]">-</span>{% endif %}
+      {% endif %}
+    </button>
+
+    {# ===== Score picker popup ===== #}
+    <div x-show="editing"
+         x-cloak
+         x-transition:enter="transition ease-out duration-100"
+         x-transition:enter-start="transform opacity-0 scale-95"
+         x-transition:enter-end="transform opacity-100 scale-100"
+         x-transition:leave="transition ease-in duration-75"
+         x-transition:leave-start="transform opacity-100 scale-100"
+         x-transition:leave-end="transform opacity-0 scale-95"
+         @click.outside="editing = false; error = null"
+         @keydown.escape.window="editing = false; error = null"
+         class="absolute z-50 left-0 top-full mt-1 bg-[#2a2f35] rounded-lg shadow-xl border border-gray-700 p-2 min-w-[240px]">
+      <p class="text-xs text-gray-400 mb-1.5 font-medium">Rate this:</p>
+      <div class="flex gap-0.5 items-center flex-wrap relative">
+        {# Clear score button #}
+        <button type="button"
+                hx-post="{% url 'update_media_score' media_type=media_type instance_id=media.id %}"
+                hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+                hx-vals='{"score": "", "from_grid": "{{ from_grid|default:"false" }}"}'
+                hx-target="#score-{{ media_type }}-{{ media.id }}"
+                hx-swap="outerHTML"
+                hx-indicator="#score-loading-{{ media_type }}-{{ media.id }}"
+                @click="editing = false"
+                class="px-1.5 py-1 text-sm rounded hover:bg-red-600/30 text-gray-400 hover:text-red-400 transition-colors cursor-pointer focus:outline-none"
+                title="Clear score">&times;</button>
+        <div class="w-px h-5 bg-gray-600 mx-0.5"></div>
+        {# Score buttons 1-10 #}
+        {% with score_range=10|get_range %}
+          {% for rating_value in score_range %}
+            <button type="button"
+                    hx-post="{% url 'update_media_score' media_type=media_type instance_id=media.id %}"
+                    hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+                    hx-vals='{"score": {{ rating_value }}, "from_grid": "{{ from_grid|default:"false" }}"}'
+                    hx-target="#score-{{ media_type }}-{{ media.id }}"
+                    hx-swap="outerHTML"
+                    hx-indicator="#score-loading-{{ media_type }}-{{ media.id }}"
+                    @click="editing = false"
+                    class="w-7 h-7 text-sm rounded flex items-center justify-center transition-colors cursor-pointer focus:outline-none"
+                    :class="{{ rating_value }} <= {{ media.score|default:0 }} ? 'bg-yellow-500/20 text-yellow-400 font-semibold' : 'text-gray-400 hover:bg-indigo-600/30 hover:text-white'"
+                    title="Rate {{ rating_value }}">
+              {{ rating_value }}
+            </button>
+          {% endfor %}
+        {% endwith %}
+        {# Loading overlay inside picker #}
+        <div id="score-loading-{{ media_type }}-{{ media.id }}"
+             class="htmx-indicator absolute inset-0 bg-[#2a2f35]/90 rounded flex items-center justify-center">
+          <div class="animate-spin rounded-full h-5 w-5 border-b-2 border-indigo-500"></div>
+        </div>
+      </div>
+    </div>
+
+    {# Error toast (shown below the picker area on failure) #}
+    <div x-show="error"
+         x-cloak
+         x-transition
+         class="absolute z-50 left-0 top-full mt-1 bg-red-900/90 text-red-200 text-xs px-3 py-1.5 rounded-md shadow-lg whitespace-nowrap">
+      <span x-text="error"></span>
+    </div>
+  {% else %}
+    {# Read-only display for other users #}
+    {% if media.score|show_media_score:user %}
+      <div class="inline-flex items-center bg-gray-900/90 text-white text-xs px-2 py-1 rounded-md shadow-md">
+        {% include "app/icons/star.svg" with classes="w-4 h-4 text-yellow-400 mr-1 fill-current" %}
+        <span class="{% if from_grid %}text-sm{% endif %} text-white -mt-[3px]">{{ media.formatted_score }}</span>
+      </div>
+    {% endif %}
+  {% endif %}
+</div>

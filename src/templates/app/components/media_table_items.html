@@ -41,20 +41,9 @@
         {% endif %}
       </div>
     </td>
-    {% if media.score is not None %}
-      <td class="p-2 text-center">
-        <div class="flex items-center justify-center">
-          {% include "app/icons/star.svg" with classes="w-4 h-4 text-yellow-400 mr-1 fill-current" %}
-          <span class="text-white -mt-[3px]">{{ media.formatted_score }}</span>
-        </div>
-      </td>
-    {% else %}
-      <td class="p-2 text-center">
-        <div class="flex items-center justify-center">
-          {% include "app/icons/star.svg" with classes="w-4 h-4 text-gray-400 mr-1 fill-current" %}
-        </div>
-      </td>
-    {% endif %}
+    <td class="p-2 text-center relative">
+      {% include "app/components/inline_score_display.html" with media=media media_type=media_type from_grid=False %}
+    </td>
 
     {# Progress field #}
     {% if media_type != MediaTypes.MOVIE.value %}
