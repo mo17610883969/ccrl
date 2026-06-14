@@ -163,6 +163,7 @@ class Filter:
         self.remove_ai_overview()
         self.remove_block_titles()
         self.remove_block_url()
+        self.deduplicate_domains()
         self.collapse_sections()
         self.update_css()
         self.update_styling()
@@ -397,6 +398,106 @@ class Filter:
             block_divs = [_ for _ in div.find_all('a', recursive=True)
                           if block_url.search(_.attrs['href']) is not None]
             _ = div.decompose() if len(block_divs) else None
+
+    def deduplicate_domains(self) -> None:
+        """Removes duplicate results that point to the same domain when the
+        WHOOGLE_DEDUPE_DOMAIN env var is enabled.
+
+        Each domain is allowed at most WHOOGLE_DEDUPE_DOMAIN_LIMIT results
+        (default 1), keeping the first ones in document order. Only organic
+        result containers are considered, so navigation, pagination, and other
+        non-result links are never removed.
+
+        Returns:
+            None (The soup object is modified directly)
+        """
+        if not self.main_divs:
+            return
+
+        if not read_config_bool('WHOOGLE_DEDUPE_DOMAIN'):
+            return
+
+        try:
+            limit = int(os.getenv('WHOOGLE_DEDUPE_DOMAIN_LIMIT', '1'))
+        except ValueError:
+            limit = 1
+
+        # A non-positive limit would drop every result, which is never the
+        # intent, so treat it as disabled.
+        if limit < 1:
+            return
+
+        # Result div classes - check both original Google classes and mapped
+        # ones, since this runs before CSS class replacement.
+        result_classes = [GClasses.result_class_a]
+        result_classes.extend(GClasses.result_classes.get(
+            GClasses.result_class_a, []))
+
+        domain_counts = {}
+        divs_to_remove = []
+
+        for div in self.main_divs.find_all('div', recursive=True):
+            p_cls = div.attrs.get('class') or []
+            if not any(rc in p_cls for rc in result_classes):
+                continue
+
+            # Only treat the outermost result container as a single result so
+            # that nested result divs aren't counted (or removed) twice.
+            if div.find_parent('div', class_=result_classes):
+                continue
+
+            domain = self._result_domain(div)
+            if not domain:
+                # No external result link (e.g. "Related searches" and other
+                # navigational sections) -- never deduplicated.
+                continue
+
+            domain_counts[domain] = domain_counts.get(domain, 0) + 1
+            if domain_counts[domain] > limit:
+                divs_to_remove.append(div)
+
+        # Decompose after iterating to avoid mutating the tree mid-loop.
+        for div in divs_to_remove:
+            div.decompose()
+
+    def _result_domain(self, div: Tag) -> str:
+        """Extracts the normalized domain for an organic result container.
+
+        The first external (http/https) result link determines the domain.
+        Internal Google links (search, preferences, maps, etc.) are skipped so
+        that navigation elements are never mistaken for results.
+
+        Args:
+            div: A result container to inspect
+
+        Returns:
+            str: The lowercased domain with any leading "www." removed, or an
+                 empty string if no external result link is found.
+        """
+        for link in div.find_all('a', href=True):
+            href = link['href']
+            if '/url?q=' in href:
+                # At this stage links are still in Google's "/url?q=" form, so
+                # the real destination must be pulled from the query string.
+                target = extract_q(urlparse.urlparse(href).query, href)
+            elif href.startswith('http'):
+                target = href
+            else:
+                # Relative/internal links (search, preferences, maps, etc.)
+                continue
+
+            netloc = urlparse.urlparse(target).netloc.lower()
+            if not netloc:
+                continue
+
+            # Normalize the www prefix so "www.example.com" and "example.com"
+            # are treated as the same domain.
+            if netloc.startswith('www.'):
+                netloc = netloc[len('www.'):]
+
+            return netloc
+
+        return ''
 
     def remove_block_tabs(self) -> None:
         if self.main_divs:

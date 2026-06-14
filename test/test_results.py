@@ -7,7 +7,7 @@ from app.utils import search as search_mod
 from app.utils.session import generate_key
 from datetime import datetime
 from dateutil.parser import ParserError, parse
-from urllib.parse import urlparse
+from urllib.parse import urlparse, quote
 
 from test.conftest import demo_config
 
@@ -182,3 +182,67 @@ def test_site_alt_prefix_skip():
     assert results.get_site_alt(link = 'https://www.reddit.com', site_alts = test_site_alts) == 'https://reddit.endswithmobile.domain'
     assert results.get_site_alt(link = 'https://www.twitter.com', site_alts = test_site_alts) == 'https://twitter.endswithm.domain'
     assert results.get_site_alt(link = 'https://www.youtube.com', site_alts = test_site_alts) == 'http://yt.endswithwww.domain'
+
+
+def _dedupe_main(hrefs, extra=''):
+    blocks = []
+    for href in hrefs:
+        encoded = quote(href, safe=':/')
+        blocks.append(
+            f'<div class="ZINbbc xpd O9g5cc uUPGi">'
+            f'<div class="kCrYT">'
+            f'<a href="/url?q={encoded}&sa=U&ved=2ahUKE">'
+            f'<h3 class="BNeawe vvjwJb AP7Wnd">{href}</h3>'
+            f'</a>'
+            f'</div>'
+            f'</div>'
+        )
+    return f'<div id="main">{"".join(blocks)}{extra}</div>'
+
+
+def _clean_dedupe(html_doc):
+    return Filter(user_key=generate_key(), config=Config(**demo_config)).clean(
+        BeautifulSoup(html_doc, 'html.parser'))
+
+
+def _count_domain(soup, domain):
+    # Count only real result links (those with a host), so anon-view/proxy
+    # links and internal navigation links are never included.
+    return sum(
+        domain in urlparse(a['href']).netloc
+        for a in soup.find_all('a', href=True)
+    )
+
+
+def test_dedupe_domain(monkeypatch):
+    hrefs = [
+        'https://example.com/a',
+        'https://www.example.com/b',  # www variant -> same domain
+        'https://example.com/c',
+        'https://other.com/x',
+    ]
+    # An internal navigation link that must never be treated as a result
+    nav = ('<div class="ZINbbc">'
+           '<a href="/search?q=test&start=10">Next</a></div>')
+    html_doc = _dedupe_main(hrefs, extra=nav)
+
+    # Disabled by default -> all example.com results survive
+    monkeypatch.delenv('WHOOGLE_DEDUPE_DOMAIN', raising=False)
+    soup = _clean_dedupe(html_doc)
+    assert _count_domain(soup, 'example.com') == 3
+
+    # Enabled with the default limit of 1 -> a single example.com result remains
+    monkeypatch.setenv('WHOOGLE_DEDUPE_DOMAIN', '1')
+    monkeypatch.delenv('WHOOGLE_DEDUPE_DOMAIN_LIMIT', raising=False)
+    soup = _clean_dedupe(html_doc)
+    assert _count_domain(soup, 'example.com') == 1
+    # Results from a different domain are untouched
+    assert _count_domain(soup, 'other.com') == 1
+    # Navigation links are preserved (not results, never deduplicated)
+    assert any('start=10' in a['href'] for a in soup.find_all('a', href=True))
+
+    # A higher limit keeps more results per domain
+    monkeypatch.setenv('WHOOGLE_DEDUPE_DOMAIN_LIMIT', '2')
+    soup = _clean_dedupe(html_doc)
+    assert _count_domain(soup, 'example.com') == 2
+
