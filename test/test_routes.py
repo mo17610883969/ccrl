@@ -89,3 +89,55 @@ def test_opensearch(client):
     rv = client.get(f'/{Endpoint.opensearch}')
     assert rv._status_code == 200
     assert '<ShortName>Whoogle</ShortName>' in str(rv.data)
+
+
+def test_rate_limit_disabled_by_default(client, monkeypatch):
+    from app.routes import rate_limiter
+    rate_limiter.reset()
+    monkeypatch.delenv('WHOOGLE_RATE_LIMIT', raising=False)
+
+    # With no limit configured, repeated searches should all succeed.
+    for _ in range(5):
+        rv = client.get(f'/{Endpoint.search}?q=test')
+        assert rv._status_code == 200
+
+
+def test_rate_limit_blocks_excess_requests(client, monkeypatch):
+    from app.routes import rate_limiter
+    rate_limiter.reset()
+    monkeypatch.setenv('WHOOGLE_RATE_LIMIT', '2')
+    monkeypatch.setenv('WHOOGLE_RATE_LIMIT_WINDOW', '60')
+
+    assert client.get(f'/{Endpoint.search}?q=test')._status_code == 200
+    assert client.get(f'/{Endpoint.search}?q=test')._status_code == 200
+
+    rv = client.get(f'/{Endpoint.search}?q=test')
+    assert rv._status_code == 429
+    assert int(rv.headers.get('Retry-After')) >= 1
+
+
+def test_rate_limit_json_response(client, monkeypatch):
+    from app.routes import rate_limiter
+    rate_limiter.reset()
+    monkeypatch.setenv('WHOOGLE_RATE_LIMIT', '1')
+    monkeypatch.setenv('WHOOGLE_RATE_LIMIT_WINDOW', '60')
+
+    assert client.get(
+        f'/{Endpoint.search}?q=test&format=json')._status_code == 200
+
+    rv = client.get(f'/{Endpoint.search}?q=test&format=json')
+    assert rv._status_code == 429
+    data = json.loads(rv.data)
+    assert data['error'] is True
+    assert data['rate_limited'] is True
+
+
+def test_rate_limit_ignores_invalid_config(client, monkeypatch):
+    from app.routes import rate_limiter
+    rate_limiter.reset()
+    # A non-numeric limit disables rate limiting rather than erroring.
+    monkeypatch.setenv('WHOOGLE_RATE_LIMIT', 'not-a-number')
+
+    for _ in range(3):
+        rv = client.get(f'/{Endpoint.search}?q=test')
+        assert rv._status_code == 200

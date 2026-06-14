@@ -29,6 +29,7 @@ from app.utils.results import bold_search_terms,\
     add_currency_card, check_currency, get_tabs_content
 from app.utils.search import Search, needs_https, has_captcha
 from app.utils.session import valid_user_session
+from app.utils.rate_limit import SlidingWindowRateLimiter
 from bs4 import BeautifulSoup as bsoup
 from flask import jsonify, make_response, request, redirect, render_template, \
     send_file, session, url_for, g
@@ -119,6 +120,95 @@ def session_required(f):
             except FileNotFoundError:
                 # Don't throw error if the invalid session has been removed
                 pass
+
+        return f(*args, **kwargs)
+
+    return decorated
+
+
+# Shared, per-process rate limiter for IP-based throttling of searches.
+rate_limiter = SlidingWindowRateLimiter()
+
+
+def get_rate_limit_config():
+    """Read IP rate limit settings from the environment.
+
+    Returns a ``(limit, window)`` tuple when ``WHOOGLE_RATE_LIMIT`` is set to a
+    positive integer, or ``None`` when rate limiting is disabled or
+    misconfigured. ``WHOOGLE_RATE_LIMIT_WINDOW`` defaults to 60 seconds.
+    """
+    raw_limit = os.getenv('WHOOGLE_RATE_LIMIT', '').strip()
+    if not raw_limit:
+        return None
+
+    try:
+        limit = int(raw_limit)
+    except ValueError:
+        return None
+    if limit <= 0:
+        return None
+
+    try:
+        window = int(os.getenv('WHOOGLE_RATE_LIMIT_WINDOW', '60'))
+    except ValueError:
+        window = 60
+    if window <= 0:
+        window = 60
+
+    return limit, window
+
+
+def rate_limited_response(retry_after: int):
+    """Build a friendly HTTP 429 response for a rate-limited request."""
+    message = (
+        'Rate limit exceeded: too many requests from your IP address. '
+        f'Please wait {retry_after} seconds and try again.'
+    )
+
+    wants_json = (
+        request.args.get('format') == 'json' or
+        'application/json' in request.headers.get('Accept', '') or
+        'application/*+json' in request.headers.get('Accept', '')
+    )
+
+    if wants_json:
+        resp = jsonify({
+            'error': True,
+            'rate_limited': True,
+            'error_message': message,
+        })
+        resp.status_code = 429
+    else:
+        resp = make_response(render_template(
+            'error.html',
+            error_message=message,
+            config=getattr(g, 'user_config', None)), 429)
+
+    resp.headers['Retry-After'] = str(retry_after)
+    return resp
+
+
+def rate_limit_required(f):
+    @wraps(f)
+    def decorated(*args, **kwargs):
+        config = get_rate_limit_config()
+
+        # Skip when disabled, and only count GET requests: a POST search is
+        # immediately redirected to GET (without contacting Google), so the
+        # redirected GET is what we throttle to avoid double-counting.
+        if config is None or request.method != 'GET':
+            return f(*args, **kwargs)
+
+        limit, window = config
+
+        # X-Forwarded-For may contain a proxy chain ("client, proxy1, ...");
+        # the leftmost entry is the originating client.
+        client_ip = get_client_ip(request).split(',')[0].strip()
+
+        allowed, retry_after = rate_limiter.check(client_ip, limit, window)
+        if not allowed:
+            app.logger.warning(f'429 (rate limit) for {client_ip}')
+            return rate_limited_response(retry_after)
 
         return f(*args, **kwargs)
 
@@ -329,6 +419,7 @@ def clean_text_spacing(text: str) -> str:
 @app.route(f'/{Endpoint.search}', methods=['GET', 'POST'])
 @session_required
 @auth_required
+@rate_limit_required
 def search():
     if request.method == 'POST':
         # Redirect as a GET request with an encrypted query

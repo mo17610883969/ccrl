@@ -484,6 +484,8 @@ There are a few optional environment variables available for customizing a Whoog
 | WHOOGLE_FALLBACK_ENGINE_URL | Set a fallback Search Engine URL when there is internal server error or instance is rate-limited. Search query is appended to the end of the URL (eg. https://duckduckgo.com/?k1=-1&q=). |
 | WHOOGLE_BUNDLE_STATIC | When set to 1, serve a single bundled CSS and JS file generated at startup to reduce requests. Default off. |
 | WHOOGLE_HTTP2         | Enable HTTP/2 for upstream requests (via httpx). Default on — set to 0 to force HTTP/1.1. |
+| WHOOGLE_RATE_LIMIT    | Max number of searches a single client IP may make within `WHOOGLE_RATE_LIMIT_WINDOW` seconds (sliding window, client IP taken from `X-Forwarded-For`). Returns HTTP 429 when exceeded. Leave unset to disable. |
+| WHOOGLE_RATE_LIMIT_WINDOW | Length of the `WHOOGLE_RATE_LIMIT` window in seconds. Default 60. |
 
 ### Config Environment Variables
 These environment variables allow setting default config values, but can be overwritten manually by using the home page config menu. These allow a shortcut for destroying/rebuilding an instance to the same config state every time.
