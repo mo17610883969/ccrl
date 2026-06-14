@@ -91,6 +91,27 @@ def _check_for_multi_account(ip, cooldown):
     return db.session.query(q.exists()).scalar()
 
 
+def _check_for_ip_registration_limit(ip, max_accounts, window_seconds):
+    """Check if an IP has already reached the cumulative registration limit
+    within the given time window.
+
+    Returns False (not blocked) if max_accounts or window_seconds is 0/falsy,
+    or if the number of accounts registered from this IP within the window
+    is below the limit.
+
+    Legacy accounts with NULL registration_ip are never counted because
+    the filter explicitly matches the current IP.
+    """
+    if not max_accounts or not window_seconds:
+        return False
+    window_start = datetime.utcnow() - timedelta(seconds=window_seconds)
+    count = models.User.query.filter(
+        ip == models.User.registration_ip,
+        models.User.created_time > window_start
+    ).count()
+    return count >= max_accounts
+
+
 @bp.route('/register', methods=['GET', 'POST'])
 def register():
     if flask.g.user:
@@ -103,6 +124,14 @@ def register():
         if _check_for_multi_account(ip, app.config.get('PER_IP_ACCOUNT_COOLDOWN', 0)):
             flask.flash('You or somebody else has already registered an account from this IP '
                         'recently. You cannot register another one.', 'danger')
+            return flask.render_template('register.html', form=form)
+
+        if _check_for_ip_registration_limit(
+                ip,
+                app.config.get('PER_IP_ACCOUNT_MAX', 0),
+                app.config.get('PER_IP_ACCOUNT_MAX_WINDOW', 0)):
+            flask.flash('Too many accounts have been registered from this IP. '
+                        'You cannot register another one.', 'danger')
             return flask.render_template('register.html', form=form)
 
         user = models.User(username=form.username.data.strip(),

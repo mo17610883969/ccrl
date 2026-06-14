@@ -143,6 +143,19 @@ ACCOUNT_RECAPTCHA_AGE = 7 * 24 * 3600  # A week
 # (0 disables the limitation)
 PER_IP_ACCOUNT_COOLDOWN = 24 * 3600
 
+# Maximum number of accounts that can be registered from a single IP
+# within the time window defined by PER_IP_ACCOUNT_MAX_WINDOW.
+# This prevents an IP from accumulating many accounts over time by waiting
+# out the cooldown between each registration.
+# (0 disables the limitation)
+PER_IP_ACCOUNT_MAX = 5
+
+# Time window (in seconds) for counting cumulative registrations per IP.
+# Only accounts created within this window are counted toward PER_IP_ACCOUNT_MAX.
+# Older accounts outside this window are ignored, providing backward compatibility
+# with pre-existing accounts that may lack a registration_ip.
+PER_IP_ACCOUNT_MAX_WINDOW = 30 * 24 * 3600  # 30 days
+
 # Backup original .torrent uploads
 BACKUP_TORRENT_FOLDER = 'torrents'
 
