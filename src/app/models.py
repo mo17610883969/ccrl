@@ -29,7 +29,7 @@ from simple_history.utils import bulk_create_with_history, bulk_update_with_hist
 import app
 import events
 import users
-from app import providers
+from app import config, providers
 from app.mixins import CalendarTriggerMixin
 
 logger = logging.getLogger(__name__)
@@ -922,6 +922,31 @@ class Media(models.Model):
                 self.progress = max_progress
 
         self.item.fetch_releases(delay=True)
+
+    def quick_complete(self):
+        """Mark media as completed using the user's quick watch date preference.
+
+        Respects the user's QuickWatchDateChoices setting to determine the
+        end_date (current date, release date from provider metadata, or no date).
+        Does not overwrite an existing end_date if the user has already set one.
+        """
+        now = timezone.now().replace(second=0, microsecond=0)
+
+        if not self.end_date:
+            release_date = None
+            date_key = config.get_date_key(self.item.media_type)
+            if date_key:
+                metadata = providers.services.get_media_metadata(
+                    self.item.media_type,
+                    self.item.media_id,
+                    self.item.source,
+                )
+                release_date = metadata.get("details", {}).get(date_key)
+
+            self.end_date = self.user.resolve_watch_date(now, release_date)
+
+        self.status = Status.COMPLETED.value
+        self.save()
 
     @property
     def formatted_score(self):
