@@ -620,3 +620,50 @@ def calculate_streaks(date_counts, end_date):
     longest_streak = max(longest_streak, streak_count)
 
     return current_streak, longest_streak
+
+
+def get_yearly_summary(user, year):
+    """Get a summary of media statistics for a specific year.
+
+    Returns media type distribution, score distribution, and status distribution
+    for the given year. Returns empty results if no data exists for the year.
+    """
+    start_date = datetime.datetime(year, 1, 1, tzinfo=datetime.UTC)
+    end_date = datetime.datetime(year, 12, 31, 23, 59, 59, tzinfo=datetime.UTC)
+
+    user_media, media_count = get_user_media(user, start_date, end_date)
+
+    empty_result = {
+        "year": year,
+        "media_type_distribution": {
+            "labels": [],
+            "datasets": [{"data": [], "backgroundColor": []}],
+        },
+        "score_distribution": {
+            "labels": [str(s) for s in range(11)],
+            "datasets": [],
+            "average_score": None,
+            "total_scored": 0,
+        },
+        "status_distribution": {
+            "labels": [],
+            "datasets": [],
+            "total_completed": 0,
+        },
+        "top_rated_media": [],
+    }
+
+    if media_count["total"] == 0:
+        return empty_result
+
+    media_type_distribution = get_media_type_distribution(media_count)
+    status_distribution = get_status_distribution(user_media)
+    score_distribution, top_rated_media = get_score_distribution(user_media)
+
+    return {
+        "year": year,
+        "media_type_distribution": media_type_distribution,
+        "score_distribution": score_distribution,
+        "status_distribution": status_distribution,
+        "top_rated_media": top_rated_media,
+    }

@@ -1017,3 +1017,113 @@ class GetActivityDataWeekStartTests(TestCase):
         )
         first_day = result["calendar_weeks"][0][0]["date"]
         self.assertEqual(first_day, "2024-12-29")
+
+
+class GetYearlySummaryTests(TestCase):
+    """Test the get_yearly_summary function."""
+
+    def setUp(self):
+        """Set up test data spanning two years."""
+        self.user = get_user_model().objects.create_user(
+            username="yearly_user", password="testpassword",
+        )
+
+        # -- 2025 items --
+        self.movie_2025_item = Item.objects.create(
+            media_id="1001",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.MOVIE.value,
+            title="Movie 2025",
+        )
+        self.movie_2025 = Movie.objects.create(
+            user=self.user,
+            item=self.movie_2025_item,
+            status=Status.COMPLETED.value,
+            score=8.0,
+            start_date=datetime.datetime(2025, 3, 1, tzinfo=datetime.UTC),
+            end_date=datetime.datetime(2025, 3, 1, tzinfo=datetime.UTC),
+        )
+
+        self.anime_2025_item = Item.objects.create(
+            media_id="1002",
+            source=Sources.MAL.value,
+            media_type=MediaTypes.ANIME.value,
+            title="Anime 2025",
+        )
+        self.anime_2025 = Anime.objects.create(
+            user=self.user,
+            item=self.anime_2025_item,
+            status=Status.COMPLETED.value,
+            score=9.0,
+            start_date=datetime.datetime(2025, 6, 1, tzinfo=datetime.UTC),
+            end_date=datetime.datetime(2025, 6, 30, tzinfo=datetime.UTC),
+        )
+
+        # -- 2024 item --
+        self.movie_2024_item = Item.objects.create(
+            media_id="2001",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.MOVIE.value,
+            title="Movie 2024",
+        )
+        self.movie_2024 = Movie.objects.create(
+            user=self.user,
+            item=self.movie_2024_item,
+            status=Status.PLANNING.value,
+            score=None,
+            start_date=datetime.datetime(2024, 7, 1, tzinfo=datetime.UTC),
+            end_date=datetime.datetime(2024, 7, 1, tzinfo=datetime.UTC),
+        )
+
+    def test_yearly_summary_with_data(self):
+        """Year with data returns populated distributions."""
+        result = statistics.get_yearly_summary(self.user, 2025)
+
+        self.assertEqual(result["year"], 2025)
+
+        # Media type distribution
+        mt = result["media_type_distribution"]
+        self.assertIn("labels", mt)
+        self.assertIn("datasets", mt)
+        self.assertEqual(len(mt["labels"]), 2)
+        self.assertEqual(sum(mt["datasets"][0]["data"]), 2)  # 1 movie + 1 anime
+
+        # Status distribution
+        sd = result["status_distribution"]
+        self.assertEqual(sd["total_completed"], 2)
+
+        # Score distribution
+        sc = result["score_distribution"]
+        self.assertEqual(sc["total_scored"], 2)
+        self.assertEqual(sc["average_score"], 8.5)
+
+        # Top rated media
+        self.assertEqual(len(result["top_rated_media"]), 2)
+        # Highest scored first
+        self.assertEqual(result["top_rated_media"][0].score, 9.0)
+
+    def test_yearly_summary_empty_year(self):
+        """Year with no data returns empty results without raising."""
+        result = statistics.get_yearly_summary(self.user, 2023)
+
+        self.assertEqual(result["year"], 2023)
+        self.assertEqual(result["media_type_distribution"]["labels"], [])
+        self.assertEqual(result["media_type_distribution"]["datasets"][0]["data"], [])
+        self.assertEqual(result["score_distribution"]["total_scored"], 0)
+        self.assertIsNone(result["score_distribution"]["average_score"])
+        self.assertEqual(result["status_distribution"]["total_completed"], 0)
+        self.assertEqual(result["top_rated_media"], [])
+
+    def test_yearly_summary_isolates_year(self):
+        """Data from other years does not leak into the summary."""
+        result_2024 = statistics.get_yearly_summary(self.user, 2024)
+
+        self.assertEqual(result_2024["year"], 2024)
+        # Only the 2024 movie should appear
+        mt = result_2024["media_type_distribution"]
+        self.assertEqual(sum(mt["datasets"][0]["data"]), 1)
+
+        # 2024 movie has no score
+        self.assertEqual(result_2024["score_distribution"]["total_scored"], 0)
+        # 2024 movie is PLANNING, not COMPLETED
+        self.assertEqual(result_2024["status_distribution"]["total_completed"], 0)
