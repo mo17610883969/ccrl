@@ -387,6 +387,14 @@ class BlogSettings(models.Model):
         default='')
     comment_need_review = models.BooleanField(
         '评论是否需要审核', default=False, null=False)
+    comment_rate_limit_count = models.IntegerField(
+        '评论频率限制次数',
+        default=5,
+        help_text=_('在指定时间窗口内允许发表的最大评论数（0 表示不限制）'))
+    comment_rate_limit_minutes = models.IntegerField(
+        '评论频率限制时间窗口(分钟)',
+        default=5,
+        help_text=_('评论频率限制的时间窗口，单位为分钟'))
 
     class Meta:
         verbose_name = _('Website configuration')

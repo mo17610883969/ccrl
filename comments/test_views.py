@@ -2,11 +2,14 @@
 Comments Views 测试
 测试评论功能的错误处理和边界条件
 """
+from django.core.exceptions import ValidationError
 from django.test import TransactionTestCase
 from django.urls import reverse
+from unittest.mock import patch
 
 from comments.models import Comment
 from djangoblog.test_base import BaseTestCase, ViewTestMixin
+from djangoblog.utils import cache
 
 
 class CommentViewTest(TransactionTestCase, ViewTestMixin):
@@ -146,7 +149,7 @@ class CommentViewTest(TransactionTestCase, ViewTestMixin):
 
 
 class CommentSpamTest(TransactionTestCase, ViewTestMixin):
-    """测试评论垃圾防护"""
+    """测试评论垃圾防护和频率限制"""
 
     def setUp(self):
         from django.test import Client
@@ -175,8 +178,14 @@ class CommentSpamTest(TransactionTestCase, ViewTestMixin):
         )
         self.blog_settings, _ = BlogSettings.objects.get_or_create(
             id=1,
-            defaults={'comment_need_review': False}
+            defaults={
+                'comment_need_review': False,
+                'comment_rate_limit_count': 3,
+                'comment_rate_limit_minutes': 5,
+            }
         )
+        # 每个测试前清空缓存，避免频率限制计数器互相干扰
+        cache.clear()
 
     def login_user(self):
         return self.client.login(username='testuser', password='testpass123')
@@ -197,15 +206,87 @@ class CommentSpamTest(TransactionTestCase, ViewTestMixin):
         self.assertIn(response2.status_code, [200, 302])
 
     def test_comment_rate_limit(self):
-        """测试评论频率限制"""
+        """测试评论频率限制：超过阈值后应被阻止"""
         self.login_user()
         url = reverse('comments:postcomment', kwargs={'article_id': self.article.id})
 
-        # 快速连续发表多条评论
-        for i in range(5):
+        # 前 3 条评论应该成功（comment_rate_limit_count=3）
+        for i in range(3):
             response = self.client.post(url, {'body': f'评论{i}'})
-            # 后续评论可能被限制
-            self.assertIn(response.status_code, [200, 302, 429])
+            self.assertEqual(response.status_code, 302,
+                             f'第 {i+1} 条评论应该成功发表')
+
+        # 第 4 条评论应该触发频率限制
+        with self.assertRaises(ValidationError) as ctx:
+            self.client.post(url, {'body': '超过限制的评论'})
+
+        self.assertIn('评论过于频繁', str(ctx.exception))
+
+    def test_comment_rate_limit_disabled(self):
+        """测试频率限制可以通过 comment_rate_limit_count=0 关闭"""
+        self.blog_settings.comment_rate_limit_count = 0
+        self.blog_settings.save()
+        cache.clear()
+
+        self.login_user()
+        url = reverse('comments:postcomment', kwargs={'article_id': self.article.id})
+
+        # 发表 10 条评论都不应该被限制
+        for i in range(10):
+            response = self.client.post(url, {'body': f'不限流评论{i}'})
+            self.assertEqual(response.status_code, 302,
+                             f'第 {i+1} 条评论应该成功发表（限流已关闭）')
+
+    def test_comment_rate_limit_by_ip(self):
+        """测试基于 IP 的频率限制：不同用户同一 IP 共享限额"""
+        from accounts.models import BlogUser
+
+        # 创建第二个用户
+        user2 = BlogUser.objects.create_user(
+            username='testuser2',
+            email='test2@test.com',
+            password='testpass123'
+        )
+
+        url = reverse('comments:postcomment', kwargs={'article_id': self.article.id})
+
+        # 用户1 发表 2 条评论
+        self.client.login(username='testuser', password='testpass123')
+        for i in range(2):
+            response = self.client.post(url, {'body': f'用户1评论{i}'})
+            self.assertEqual(response.status_code, 302)
+
+        # 切换到用户2，同 IP 下只剩 1 个配额
+        self.client.login(username='testuser2', password='testpass123')
+        response = self.client.post(url, {'body': '用户2评论0'})
+        self.assertEqual(response.status_code, 302)
+
+        # 用户2 的第 2 条评论应触发 IP 频率限制
+        with self.assertRaises(ValidationError):
+            self.client.post(url, {'body': '用户2评论1'})
+
+    def test_comment_rate_limit_different_ips(self):
+        """测试不同 IP 有独立的频率限制计数器"""
+        from accounts.models import BlogUser
+
+        url = reverse('comments:postcomment', kwargs={'article_id': self.article.id})
+        self.login_user()
+
+        # 用户从 IP1 发表 3 条评论，触发限制
+        with patch('comments.views.get_client_ip', return_value=('1.1.1.1', True)):
+            for i in range(3):
+                response = self.client.post(url, {'body': f'IP1评论{i}'})
+                self.assertEqual(response.status_code, 302)
+
+            with self.assertRaises(ValidationError):
+                self.client.post(url, {'body': 'IP1超限评论'})
+
+        # 同一用户从 IP2 发表，不受 IP1 限制影响（但受用户维度限制）
+        # 因为用户维度已经发了 3 条，所以仍然受限
+        cache.clear()  # 清除用户计数
+        with patch('comments.views.get_client_ip', return_value=('2.2.2.2', True)):
+            response = self.client.post(url, {'body': 'IP2评论0'})
+            self.assertEqual(response.status_code, 302)
 
 
 class CommentSecurityTest(TransactionTestCase, ViewTestMixin):

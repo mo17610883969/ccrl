@@ -1,14 +1,20 @@
 # Create your views here.
+import logging
+
 from django.core.exceptions import ValidationError
 from django.http import HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.views import View
+from ipware import get_client_ip
 
 from accounts.models import BlogUser
 from blog.models import Article
 from djangoblog.base_views import AuthenticatedFormView
+from djangoblog.utils import cache
 from .forms import CommentForm
 from .models import Comment, CommentReaction
+
+logger = logging.getLogger(__name__)
 
 
 class CommentPostView(AuthenticatedFormView):
@@ -18,6 +24,7 @@ class CommentPostView(AuthenticatedFormView):
     使用 AuthenticatedFormView 基类，自动提供：
     - 登录验证（未登录用户会被重定向）
     - CSRF 保护
+    - 频率限制（基于 IP 和用户）
     """
     form_class = CommentForm
     template_name = 'blog/article_detail.html'
@@ -37,6 +44,83 @@ class CommentPostView(AuthenticatedFormView):
             'article': article
         })
 
+    def _check_rate_limit(self, request, settings):
+        """
+        检查评论频率限制（基于 IP 和用户双重维度）
+
+        使用 Django 缓存记录时间窗口内的评论次数：
+        - IP 维度缓存键: comment_rate_limit:ip:{ip}
+        - 用户维度缓存键: comment_rate_limit:user:{user_id}
+
+        :param request: HTTP 请求对象
+        :param settings: BlogSettings 实例
+        :raises ValidationError: 当超过频率限制时
+        """
+        limit_count = settings.comment_rate_limit_count
+        limit_minutes = settings.comment_rate_limit_minutes
+
+        # limit_count 为 0 表示不限制
+        if limit_count <= 0 or limit_minutes <= 0:
+            return
+
+        ttl = limit_minutes * 60
+        ip_address, _ = get_client_ip(request)
+        user = request.user
+
+        def _check_key(cache_key, dimension_label):
+            """检查指定维度的频率限制"""
+            current_count = cache.get(cache_key)
+            if current_count is not None and current_count >= limit_count:
+                logger.warning(
+                    '评论频率限制触发: %s=%s, 已提交 %d 条（限制 %d 条/%d 分钟）',
+                    dimension_label, cache_key, current_count,
+                    limit_count, limit_minutes
+                )
+                raise ValidationError(
+                    f'评论过于频繁，请在 {limit_minutes} 分钟后再试。'
+                    f'（当前时间窗口内最多允许 {limit_count} 条评论）'
+                )
+
+        # 检查 IP 维度
+        if ip_address:
+            ip_key = f'comment_rate_limit:ip:{ip_address}'
+            _check_key(ip_key, 'IP')
+
+        # 检查用户维度
+        if user and user.is_authenticated:
+            user_key = f'comment_rate_limit:user:{user.pk}'
+            _check_key(user_key, 'user')
+
+    def _increment_rate_limit_counters(self, request, settings):
+        """
+        评论成功后，递增 IP 和用户维度的计数器
+
+        :param request: HTTP 请求对象
+        :param settings: BlogSettings 实例
+        """
+        limit_count = settings.comment_rate_limit_count
+        limit_minutes = settings.comment_rate_limit_minutes
+
+        if limit_count <= 0 or limit_minutes <= 0:
+            return
+
+        ttl = limit_minutes * 60
+        ip_address, _ = get_client_ip(request)
+        user = request.user
+
+        def _increment_key(cache_key):
+            """递增计数器，若键不存在则初始化为 1"""
+            if cache.get(cache_key) is None:
+                cache.set(cache_key, 1, ttl)
+            else:
+                cache.incr(cache_key)
+
+        if ip_address:
+            _increment_key(f'comment_rate_limit:ip:{ip_address}')
+
+        if user and user.is_authenticated:
+            _increment_key(f'comment_rate_limit:user:{user.pk}')
+
     def form_valid(self, form):
         """提交的数据验证合法后的逻辑"""
         user = self.request.user
@@ -46,10 +130,15 @@ class CommentPostView(AuthenticatedFormView):
 
         if article.comment_status == 'c' or article.status == 'c':
             raise ValidationError("该文章评论已关闭.")
-        comment = form.save(False)
-        comment.article = article
+
         from djangoblog.utils import get_blog_setting
         settings = get_blog_setting()
+
+        # 频率限制检查
+        self._check_rate_limit(self.request, settings)
+
+        comment = form.save(False)
+        comment.article = article
         if not settings.comment_need_review:
             comment.is_enable = True
         comment.author = author
@@ -60,6 +149,10 @@ class CommentPostView(AuthenticatedFormView):
             comment.parent_comment = parent_comment
 
         comment.save(True)
+
+        # 评论成功后递增计数器
+        self._increment_rate_limit_counters(self.request, settings)
+
         return HttpResponseRedirect(
             "%s#div-comment-%d" %
             (article.get_absolute_url(), comment.pk))
