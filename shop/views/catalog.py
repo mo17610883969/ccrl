@@ -137,7 +137,22 @@ class ProductListView(generics.ListAPIView):
         if hasattr(self.product_model, 'translations'):
             language = get_language_from_request(self.request)
             qs = qs.prefetch_related('translations').filter(translations__language_code=language)
+            name_field = 'translations__product_name'
+        else:
+            name_field = 'product_name'
         qs = qs.select_related('polymorphic_ctype')
+        # Apply the requested sorting, accepting only whitelisted values; any other value
+        # (including the implicit "default") keeps the product model's natural ordering.
+        # `price` is intentionally not offered, since it is computed through `get_price(request)`
+        # and hence is not a database field that could be passed to `order_by`.
+        sorting_options = {
+            'newest': ['-created_at'],
+            'name_asc': [name_field],
+            'name_desc': ['-{}'.format(name_field)],
+        }
+        order_by = sorting_options.get(self.request.GET.get('sorting'))
+        if order_by:
+            qs = qs.order_by(*order_by)
         return qs
 
 

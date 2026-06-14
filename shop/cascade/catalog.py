@@ -27,6 +27,13 @@ class ShopCatalogPluginForm(EntangledModelFormMixin):
         ('auto', _("Auto Infinite")),
     ]
 
+    SORTING_CHOICES = [
+        ('default', _("Default")),
+        ('newest', _("Newest")),
+        ('name_asc', _("Name (A-Z)")),
+        ('name_desc', _("Name (Z-A)")),
+    ]
+
     pagination = fields.ChoiceField(
         choices=CHOICES,
         widget=widgets.RadioSelect,
@@ -35,8 +42,15 @@ class ShopCatalogPluginForm(EntangledModelFormMixin):
         help_text=_("Shall the product list view use a paginator or scroll infinitely?"),
     )
 
+    sorting = fields.ChoiceField(
+        choices=SORTING_CHOICES,
+        label=_("Sorting"),
+        initial='default',
+        help_text=_("Default ordering of the products in the catalog's list view."),
+    )
+
     class Meta:
-        entangled_fields = {'glossary': ['pagination']}
+        entangled_fields = {'glossary': ['pagination', 'sorting']}
 
 
 class ShopCatalogPlugin(ShopPluginBase):
@@ -58,6 +72,7 @@ class ShopCatalogPlugin(ShopPluginBase):
 
     def render(self, context, instance, placeholder):
         context['pagination'] = instance.glossary.get('pagination', 'paginator')
+        context['sorting'] = instance.glossary.get('sorting', 'default')
         return context
 
     @classmethod

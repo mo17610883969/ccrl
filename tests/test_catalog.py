@@ -1,8 +1,11 @@
 from django.contrib.auth.models import AnonymousUser
 from django.urls import reverse
+from django.utils import timezone
+from datetime import timedelta
 from shop.models.cart import CartModel, CartItemModel
 from shop.models.customer import CustomerModel
 from shop.views.catalog import ProductListView, ProductRetrieveView, AddToCartView
+from testshop.models import Commodity
 import pytest
 
 
@@ -17,6 +20,46 @@ def test_catalog_list(commodity_factory, rf):
     assert response.data['next'] is None
     assert len(response.data['results']) == 1
     assert response.data['results'][0]['product_url'] == request.path + product.slug
+
+
+@pytest.mark.django_db
+def test_catalog_list_sorting(commodity_factory, rf):
+    """
+    The `sorting` query parameter reorders the product list using a whitelist of allowed
+    values. Unknown values (and the implicit "default") fall back to the product model's
+    natural ordering, which for the Commodity model is the `order` field.
+    """
+    zebra = commodity_factory(product_name="Zebra")
+    apple = commodity_factory(product_name="Apple")
+    mango = commodity_factory(product_name="Mango")
+
+    # make the creation timestamps deterministic so the "newest" ordering is stable
+    now = timezone.now()
+    Commodity.objects.filter(pk=zebra.pk).update(created_at=now)
+    Commodity.objects.filter(pk=apple.pk).update(created_at=now + timedelta(minutes=1))
+    Commodity.objects.filter(pk=mango.pk).update(created_at=now + timedelta(minutes=2))
+
+    def ordered_names(sorting):
+        params = {'sorting': sorting} if sorting is not None else {}
+        request = rf.get('/catalog/', params)
+        view = ProductListView()
+        view.request = request
+        return [product.product_name for product in view.get_queryset()]
+
+    # explicit, whitelisted sortings
+    assert ordered_names('name_asc') == ['Apple', 'Mango', 'Zebra']
+    assert ordered_names('name_desc') == ['Zebra', 'Mango', 'Apple']
+    assert ordered_names('newest') == ['Mango', 'Apple', 'Zebra']
+
+    # natural ordering follows the model's `order` field (an increasing creation sequence)
+    natural_order = ['Zebra', 'Apple', 'Mango']
+    assert ordered_names('default') == natural_order
+    assert ordered_names(None) == natural_order
+
+    # non-whitelisted values must be ignored, never reaching `order_by`:
+    # `price` is not a database field, and arbitrary input must not influence the query
+    assert ordered_names('price') == natural_order
+    assert ordered_names('-created_at; DROP TABLE shop_commodity') == natural_order
 
 
 @pytest.mark.django_db
