@@ -258,7 +258,7 @@ class TVStatusTests(TestCase):
         self,
         mock_get_metadata,
     ):
-        """Completed TV should only mark already aired content as watched."""
+        """A future episode keeps TV in progress; undated content is watched."""
         mock_get_metadata.return_value = {
             "max_progress": 4,
             "related": {
@@ -307,10 +307,10 @@ class TVStatusTests(TestCase):
         self.assertEqual(self.tv.status, Status.IN_PROGRESS.value)
         self.assertEqual(season1.status, Status.COMPLETED.value)
         self.assertEqual(season2.status, Status.IN_PROGRESS.value)
-        self.assertEqual(season3.status, Status.PLANNING.value)
+        self.assertEqual(season3.status, Status.COMPLETED.value)
         self.assertEqual(season2.episodes.count(), 1)
         self.assertEqual(season2.progress, 1)
-        self.assertFalse(season3.episodes.exists())
+        self.assertEqual(season3.episodes.count(), 1)
         self.assertTrue(
             UserMessage.objects.filter(
                 user=self.user,
@@ -323,7 +323,7 @@ class TVStatusTests(TestCase):
             UserMessage.objects.filter(
                 user=self.user,
                 level=UserMessageLevel.INFO,
-                message=f"{self.tv} had 2 released episodes marked as watched "
+                message=f"{self.tv} had 3 released episodes marked as watched "
                 "automatically.",
             ).exists(),
         )

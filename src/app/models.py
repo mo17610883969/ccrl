@@ -1472,10 +1472,18 @@ class Season(Media):
             if episode["episode_number"] <= latest_watched_ep_num:
                 continue
 
-            if app.helpers.is_released_date(episode.get("air_date"), current_date):
-                released_remaining_exists = True
-            else:
+            air_date = episode.get("air_date")
+            # Only a known air date in the future should block completion.
+            # Episodes without an air date (e.g. unscheduled specials) are
+            # treated as released so they do not prevent the season from
+            # being marked as completed.
+            if air_date is not None and not app.helpers.is_released_date(
+                air_date,
+                current_date,
+            ):
                 unreleased_remaining_exists = True
+            else:
+                released_remaining_exists = True
 
         if not unreleased_remaining_exists:
             return Status.COMPLETED.value
@@ -1684,8 +1692,11 @@ class Season(Media):
             if episode["episode_number"] <= latest_watched_ep_num:
                 break
 
-            if not app.helpers.is_released_date(
-                episode.get("air_date"),
+            air_date = episode.get("air_date")
+            # Skip only episodes with a known air date in the future. Episodes
+            # without an air date are treated as released and marked as watched.
+            if air_date is not None and not app.helpers.is_released_date(
+                air_date,
                 current_date,
             ):
                 continue
