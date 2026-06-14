@@ -18,6 +18,13 @@ class ShippingModifier(BaseCartModifier):
     Each shipping modifier can add a surcharge on the current cart. If weight affects the shipping price, it shall be
     summed up inside the method `add_extra_cart_row` and used to lookup the shipping costs.
     """
+    countries = ''
+    """
+    Comma-separated string of ISO 3166-1 alpha-2 country codes restricting where this shipping
+    method is available (e.g. ``'DE,AT,CH'``).  An empty string (the default) means the shipping
+    method is available for all destinations.
+    """
+
     def get_choice(self):
         """
         :returns: A tuple consisting of 'value, label' used by the shipping form dialog to render
@@ -37,8 +44,17 @@ class ShippingModifier(BaseCartModifier):
         temporarily disable a shipping method, in case the cart does not fulfill certain criteria,
         for instance an undeliverable destination address.
 
+        The default implementation disables the shipping method when :attr:`countries` is set and
+        the cart's shipping address country is not among the listed countries.  If the shipping
+        address has not been set yet (``cart.shipping_address is None``), the method is **not**
+        disabled so that customers can still select it before entering an address.
+
         :returns: ``True`` if this shipping modifier is disabled for the current cart.
         """
+        if self.countries and cart.shipping_address is not None:
+            allowed = [code.strip() for code in self.countries.split(',') if code.strip()]
+            if allowed and str(cart.shipping_address.country) not in allowed:
+                return True
         return False
 
     def update_render_context(self, context):
