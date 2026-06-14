@@ -23,16 +23,17 @@ def send_comment_email(comment):
     send_email([tomail], subject, html_content)
     try:
         if comment.parent_comment:
-            html_content = _("""Your comment on <a href="%(article_url)s" rel="bookmark">%(article_title)s</a><br/> has 
+            reply_subject = _('You have a new comment reply')
+            html_content = _("""Your comment on <a href="%(article_url)s" rel="bookmark">%(article_title)s</a><br/> has
                    received a reply. <br/> %(comment_body)s
-                    <br/>   
+                    <br/>
                     go check it out!
                      <br/>
                      If the link above cannot be opened, please copy this link to your browser.
                      %(article_url)s
                     """) % {'article_url': article_url, 'article_title': comment.article.title,
-                            'comment_body': comment.parent_comment.body}
+                            'comment_body': comment.body}
             tomail = comment.parent_comment.author.email
-            send_email([tomail], subject, html_content)
+            send_email([tomail], reply_subject, html_content)
     except Exception as e:
         logger.error(e)
