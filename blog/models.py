@@ -264,7 +264,8 @@ class Tag(BaseModel):
 
     @cache_decorator(CacheTimeout.HOUR_10)
     def get_article_count(self):
-        return Article.objects.filter(tags__name=self.name).distinct().count()
+        return Article.objects.filter(
+            tags__name=self.name, type='a', status='p').distinct().count()
 
     class Meta:
         ordering = ['name']
