@@ -1,3 +1,4 @@
+import re
 from datetime import date, datetime
 from urllib.parse import parse_qsl, urlencode, urljoin, urlparse
 
@@ -16,6 +17,12 @@ from app.models import BasicMedia, Item, MediaTypes, Status
 
 YEAR_ONLY_PARTS = 1
 YEAR_MONTH_PARTS = 2
+
+# Titles shorter than this are only matched on an exact (punctuation-stripped)
+# basis, so very short titles ("Up", "It") don't substring-match unrelated results.
+MIN_SUBSTRING_MATCH_LENGTH = 3
+_TITLE_PUNCTUATION_RE = re.compile(r"[^\w\s]")
+_TITLE_WHITESPACE_RE = re.compile(r"\s+")
 
 
 def get_owned_media_or_404(request, media_type, instance_id, *, prefetch=False):
@@ -248,3 +255,79 @@ def _should_skip_completed_recommendation(user, section_name, media_item):
         and media_item is not None
         and media_item.status == Status.COMPLETED.value
     )
+
+
+def _normalize_title(title):
+    """Lowercase ``title`` and strip punctuation for fuzzy comparisons."""
+    if not title:
+        return ""
+    lowered = title.casefold()
+    without_punctuation = _TITLE_PUNCTUATION_RE.sub(" ", lowered)
+    return _TITLE_WHITESPACE_RE.sub(" ", without_punctuation).strip()
+
+
+def get_user_library_titles(user):
+    """Return the set of normalized titles already in ``user``'s library.
+
+    Collects titles across every trackable media type in a single combined
+    query (via ``UNION``) so callers can check many search results without
+    issuing one database lookup per result.
+    """
+    querysets = []
+    for media_type in MediaTypes.values:
+        # Episodes have no direct ``user`` FK and reuse their show's title,
+        # which is already covered by the TV/Season entries.
+        if media_type == MediaTypes.EPISODE.value:
+            continue
+        model = apps.get_model(app_label="app", model_name=media_type)
+        querysets.append(
+            model.objects.filter(user=user).values_list("item__title", flat=True),
+        )
+
+    if not querysets:
+        return set()
+
+    combined_titles = querysets[0].union(*querysets[1:])
+    return {
+        normalized
+        for normalized in (_normalize_title(title) for title in combined_titles)
+        if normalized
+    }
+
+
+def _title_matches_library(title, library_titles):
+    """Return True when ``title`` matches a title in ``library_titles``."""
+    normalized = _normalize_title(title)
+    if not normalized:
+        return False
+
+    # Exact match after stripping punctuation/case ("Spider-Man" == "Spider Man").
+    if normalized in library_titles:
+        return True
+
+    # icontains-style match, guarded by a minimum length on both sides.
+    if len(normalized) < MIN_SUBSTRING_MATCH_LENGTH:
+        return False
+    return any(
+        normalized in library_title or library_title in normalized
+        for library_title in library_titles
+        if len(library_title) >= MIN_SUBSTRING_MATCH_LENGTH
+    )
+
+
+def mark_search_results_in_library(user, enriched_items):
+    """Flag enriched search results whose title is already in the library.
+
+    Surfaces cross-source duplicates (e.g. a movie tracked via TMDB showing up
+    again when searching a same-named game on IGDB). The user's existing titles
+    are loaded once, so this adds a single query regardless of result count.
+    """
+    if not enriched_items:
+        return enriched_items
+
+    library_titles = get_user_library_titles(user)
+    for entry in enriched_items:
+        title = entry["item"].get("title", "")
+        entry["in_library"] = _title_matches_library(title, library_titles)
+
+    return enriched_items

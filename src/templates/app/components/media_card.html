@@ -9,6 +9,12 @@
            data-src="{{ item.image }}"
            src="{{ IMG_NONE }}">
     </a>
+    {% if in_library and not media %}
+      <div class="absolute top-2 left-2 bg-amber-600/90 text-white text-xs px-2 py-1 rounded-md flex items-center shadow-md"
+           title="You already have an item with this title in your library">
+        Already in library
+      </div>
+    {% endif %}
     {% with user=target_user|default:user %}
       {% if media.status %}
         <div class="absolute top-2 left-2 bg-gray-900/90 text-white text-xs px-2 py-1 rounded-md flex items-center shadow-md">

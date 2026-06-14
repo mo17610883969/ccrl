@@ -5,14 +5,18 @@ from django.http import HttpRequest
 from django.test import TestCase, override_settings
 
 from app.helpers import (
+    _normalize_title,
+    _title_matches_library,
     build_absolute_app_url,
     enrich_items_with_user_data,
     form_error_messages,
     get_configured_app_url,
+    get_user_library_titles,
+    mark_search_results_in_library,
     minutes_to_hhmm,
     redirect_back,
 )
-from app.models import Item, MediaTypes, Movie, Sources, Status
+from app.models import Game, Item, MediaTypes, Movie, Sources, Status
 
 
 class HelpersTest(TestCase):
@@ -282,3 +286,141 @@ class EnrichItemsWithUserDataTest(TestCase):
             self.request, raw_items, "recommendations"
         )
         self.assertEqual(len(enriched_items), 2)
+
+
+class TitleDeduplicationTest(TestCase):
+    """Test cross-source title deduplication for search results."""
+
+    def setUp(self):
+        """Create a user with a small tracked library."""
+        self.user = get_user_model().objects.create_user(
+            username="dedup",
+            password="testpass",
+        )
+        self.other_user = get_user_model().objects.create_user(
+            username="other",
+            password="testpass",
+        )
+
+        # Movie tracked via TMDB.
+        matrix_item = Item.objects.create(
+            media_id="603",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.MOVIE.value,
+            title="The Matrix",
+            image="http://example.com/matrix.jpg",
+        )
+        Movie.objects.create(item=matrix_item, user=self.user)
+
+        # Game tracked via IGDB (different source/media type).
+        spiderman_item = Item.objects.create(
+            media_id="111",
+            source=Sources.IGDB.value,
+            media_type=MediaTypes.GAME.value,
+            title="Spider-Man: Miles Morales",
+            image="http://example.com/spiderman.jpg",
+        )
+        Game.objects.create(item=spiderman_item, user=self.user)
+
+        # A very short title to exercise the substring-match length guard.
+        up_item = Item.objects.create(
+            media_id="14160",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.MOVIE.value,
+            title="Up",
+            image="http://example.com/up.jpg",
+        )
+        Movie.objects.create(item=up_item, user=self.user)
+
+        # Belongs to another user; must never leak into this user's library.
+        secret_item = Item.objects.create(
+            media_id="999",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.MOVIE.value,
+            title="Secret Movie",
+            image="http://example.com/secret.jpg",
+        )
+        Movie.objects.create(item=secret_item, user=self.other_user)
+
+    def test_normalize_title(self):
+        """Punctuation, case and whitespace are normalized away."""
+        self.assertEqual(
+            _normalize_title("Spider-Man: Miles Morales"),
+            "spider man miles morales",
+        )
+        self.assertEqual(_normalize_title("  The   MATRIX!!! "), "the matrix")
+        self.assertEqual(_normalize_title(""), "")
+        self.assertEqual(_normalize_title(None), "")
+
+    def test_get_user_library_titles_scopes_to_user(self):
+        """Titles are collected across media types and scoped to the user."""
+        titles = get_user_library_titles(self.user)
+        self.assertIn("the matrix", titles)
+        self.assertIn("spider man miles morales", titles)
+        self.assertIn("up", titles)
+        # Another user's titles must not appear.
+        self.assertNotIn("secret movie", titles)
+
+    def test_get_user_library_titles_single_query(self):
+        """All titles are fetched in a single combined query."""
+        with self.assertNumQueries(1):
+            get_user_library_titles(self.user)
+
+    def test_title_matches_library_exact_and_punctuation(self):
+        """Exact and punctuation-insensitive matches are detected."""
+        library = get_user_library_titles(self.user)
+        self.assertTrue(_title_matches_library("The Matrix", library))
+        self.assertTrue(_title_matches_library("the matrix!!!", library))
+
+    def test_title_matches_library_icontains(self):
+        """Substring (icontains-style) matches are detected."""
+        library = get_user_library_titles(self.user)
+        # Library has the longer "Spider-Man: Miles Morales".
+        self.assertTrue(_title_matches_library("Spider-Man", library))
+        # Library has "The Matrix"; "Matrix" is contained within it.
+        self.assertTrue(_title_matches_library("Matrix", library))
+
+    def test_title_matches_library_no_match(self):
+        """Unrelated titles are not flagged."""
+        library = get_user_library_titles(self.user)
+        self.assertFalse(_title_matches_library("Inception", library))
+        self.assertFalse(_title_matches_library("", library))
+
+    def test_title_matches_library_short_title_guard(self):
+        """Short library titles don't cause spurious substring matches."""
+        library = get_user_library_titles(self.user)
+        # "Up" is tracked, but "Setup" must NOT be flagged via substring.
+        self.assertFalse(_title_matches_library("Setup", library))
+        # The exact short title is still matched.
+        self.assertTrue(_title_matches_library("Up", library))
+
+    def test_mark_search_results_cross_source(self):
+        """A same-named item from another source is flagged in_library."""
+        enriched = [
+            # Same title as the tracked movie, but searched as a game.
+            {
+                "item": {"title": "The Matrix", "media_type": MediaTypes.GAME.value},
+                "media": None,
+            },
+            # Not in the library at all.
+            {
+                "item": {"title": "Half-Life", "media_type": MediaTypes.GAME.value},
+                "media": None,
+            },
+        ]
+        mark_search_results_in_library(self.user, enriched)
+        self.assertTrue(enriched[0]["in_library"])
+        self.assertFalse(enriched[1]["in_library"])
+
+    def test_mark_search_results_empty(self):
+        """An empty result list is handled gracefully."""
+        self.assertEqual(mark_search_results_in_library(self.user, []), [])
+
+    def test_mark_search_results_single_query(self):
+        """Marking many results issues only one database query."""
+        enriched = [
+            {"item": {"title": f"Title {index}"}, "media": None}
+            for index in range(10)
+        ]
+        with self.assertNumQueries(1):
+            mark_search_results_in_library(self.user, enriched)

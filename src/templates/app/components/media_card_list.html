@@ -30,6 +30,13 @@
               {% include "app/icons/cube.svg" with classes="w-4 h-4" %}
               {{ item.media_type|default_source }}
             </span>
+
+            {% if in_library and not media %}
+              <span class="flex items-center gap-1 text-amber-400"
+                    title="You already have an item with this title in your library">
+                Already in library
+              </span>
+            {% endif %}
           </div>
         </div>
 

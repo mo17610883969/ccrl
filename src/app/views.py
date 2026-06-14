@@ -260,6 +260,9 @@ def media_search(request):
         data["results"] = helpers.enrich_items_with_user_data(
             request, data["results"], "search"
         )
+        # Flag results whose title already exists in the user's library so the
+        # template can surface cross-source duplicates as "already in library".
+        helpers.mark_search_results_in_library(request.user, data["results"])
 
     context = {
         "data": data,
