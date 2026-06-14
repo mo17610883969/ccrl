@@ -220,3 +220,12 @@ path {
 .desktop-header, .mobile-header {
     background-color: var(--whoogle-dark-result-bg) !important;
 }
+
+.copy-link-btn {
+    color: var(--whoogle-dark-secondary-text) !important;
+    background-color: var(--whoogle-dark-result-bg) !important;
+}
+
+.copy-link-btn:hover {
+    color: var(--whoogle-dark-element-bg) !important;
+}
