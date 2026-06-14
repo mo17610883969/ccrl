@@ -33,18 +33,35 @@
                hx-target="#generic-offcanvas">
               <i class="fa-solid fa-pencil fa-fw"></i>
             </a>
-            <a class="text-error no-underline p-1 cursor-pointer"
-               role="button"
-               data-tippy-content="{% translate "Delete" %}"
-               hx-delete="{% url 'dca_strategy_delete' strategy_id=strategy.id %}"
-               hx-trigger='confirmed'
-               data-bypass-on-ctrl="true"
-               data-title="{% translate "Are you sure?" %}"
-               data-text="{% translate "You won't be able to revert this!" %}"
-               data-confirm-text="{% translate "Yes, delete it!" %}"
-               _="install prompt_swal">
-              <i class="fa-solid fa-trash fa-fw"></i>
-            </a>
+            {% if user == strategy.owner %}
+              <a class="text-error no-underline p-1 cursor-pointer"
+                 role="button"
+                 data-tippy-content="{% translate "Delete" %}"
+                 hx-delete="{% url 'dca_strategy_delete' strategy_id=strategy.id %}"
+                 hx-trigger='confirmed'
+                 data-bypass-on-ctrl="true"
+                 data-title="{% translate "Delete this DCA strategy?" %}"
+                 data-text="{% translate "The strategy and all its entries will be permanently deleted. This action cannot be undone." %}"
+                 data-confirm-text="{% translate "Yes, delete permanently" %}"
+                 data-icon="warning"
+                 _="install prompt_swal">
+                <i class="fa-solid fa-trash fa-fw"></i>
+              </a>
+            {% else %}
+              <a class="text-error no-underline p-1 cursor-pointer"
+                 role="button"
+                 data-tippy-content="{% translate "Delete" %}"
+                 hx-delete="{% url 'dca_strategy_delete' strategy_id=strategy.id %}"
+                 hx-trigger='confirmed'
+                 data-bypass-on-ctrl="true"
+                 data-title="{% translate "Remove yourself from this shared strategy?" %}"
+                 data-text="{% translate "You will lose access to this strategy. The owner's data will not be deleted." %}"
+                 data-confirm-text="{% translate "Yes, remove my access" %}"
+                 data-icon="info"
+                 _="install prompt_swal">
+                <i class="fa-solid fa-trash fa-fw"></i>
+              </a>
+            {% endif %}
             {% if not strategy.owner %}
               <a class="text-primary no-underline p-1 cursor-pointer"
                  role="button"
