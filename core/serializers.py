@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.db import IntegrityError, transaction
 from django.db.models import Q
 from rest_framework import serializers
 from rest_framework.exceptions import ValidationError
@@ -234,15 +235,21 @@ class BoardSerializer(serializers.HyperlinkedModelSerializer):
     def update(self, instance: Board, validated_data):
         pins_to_add = validated_data.pop("pins_to_add", [])
         pins_to_remove = validated_data.pop("pins_to_remove", [])
-        board = Board.objects.filter(
-            submitter=instance.submitter,
-            name=validated_data.get('name', None)
-        ).first()
-        if board and board.id != instance.id:
+        # Rely on the DB-level unique_together ("submitter", "name") constraint
+        # rather than a separate existence check. A check-then-write approach has
+        # a TOCTOU window: a concurrent request can insert a duplicate between
+        # the check and the write. The atomic() block wraps the save in a
+        # savepoint so the IntegrityError rolls back cleanly without leaving any
+        # surrounding transaction in a broken state.
+        try:
+            with transaction.atomic():
+                instance = super(BoardSerializer, self).update(
+                    instance, validated_data
+                )
+        except IntegrityError:
             raise ValidationError(
                 detail={'name': "Board with this name already exists"}
             )
-        instance = super(BoardSerializer, self).update(instance, validated_data)
         changed = False
         if pins_to_add:
             changed = True
