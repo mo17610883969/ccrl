@@ -36,7 +36,7 @@
 					<small data-timestamp-swap data-timestamp-title data-timestamp="{{ comment.edited_utc_timestamp }}" title="{{ comment.edited_time }}">(edited)</small>
 					{% endif %}
 					<small>on torrent <a href="{{ url_for('torrents.view', torrent_id=comment.torrent_id) }}">#{{comment.torrent_id}} <i>{{ comment.torrent.display_name }}</i></a></small>
-					{# <div class="comment-actions">
+					<div class="comment-actions">
 						{% if g.user.id == comment.user_id and not comment.editing_limit_exceeded %}
 						<button class="btn btn-xs edit-comment" title="Edit"{% if config.EDITING_TIME_LIMIT %} data-until="{{ comment.editable_until|int }}"{% endif %}>Edit</button>
 						{% endif %}
@@ -45,11 +45,40 @@
 							<button name="submit" type="submit" class="btn btn-danger btn-xs" title="Delete">Delete</button>
 						</form>
 						{% endif %}
-					</div> #}
+					</div>
 				</div>
-				<div class="row">
+				<div class="row comment-body">
 					{# Escape newlines into html entities because CF strips blank newlines #}
 					<div markdown-text class="comment-content" id="torrent-comment{{ comment.id }}">{{- comment.text | escape | replace('\r\n', '\n') | replace('\n', '&#10;'|safe) -}}</div>
+					{% if g.user.id == comment.user_id and comment_form and not comment.editing_limit_exceeded %}
+					<form class="edit-comment-box" action="{{ url_for('torrents.edit_comment', torrent_id=comment.torrent_id, comment_id=comment.id) }}" method="POST">
+						{{ comment_form.csrf_token }}
+						<div class="form-group">
+							<textarea class="form-control" name="comment" autofocus>{{- comment.text | escape | replace('\r\n', '\n') | replace('\n', '&#10;'|safe) -}}</textarea>
+						</div>
+						{% if config.USE_RECAPTCHA and g.user.age < config['ACCOUNT_RECAPTCHA_AGE'] %}
+						<div class="row">
+							<div class="col-md-4">
+								{% if comment_form.recaptcha.errors %}
+								<div class="alert alert-danger">
+									<p><strong>CAPTCHA error:</strong></p>
+									<ul>
+										{% for error in comment_form.recaptcha.errors %}
+										<li>{{ error }}</li>
+										{% endfor %}
+									</ul>
+								</div>
+								{% endif %}
+								{{ comment_form.recaptcha }}
+							</div>
+						</div>
+						{% endif %}
+						<input type="submit" value="Submit" class="btn btn-success btn-sm">
+						<button class="btn btn-sm edit-comment" title="Cancel">Cancel</button>
+						<span class="edit-error text-danger"></span>
+						<div class="edit-waiting" style="display:none"></div>
+					</form>
+					{% endif %}
 				</div>
 			</div>
 		</div>

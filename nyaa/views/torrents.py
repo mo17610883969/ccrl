@@ -347,13 +347,18 @@ def edit_comment(torrent_id, comment_id):
     if not comment:
         flask.abort(404)
 
+    # Ensure the comment actually belongs to this torrent
+    if comment.torrent_id != torrent_id:
+        flask.abort(400)
+
     if not comment.user.id == flask.g.user.id:
         flask.abort(403)
 
     if torrent.comment_locked and not flask.g.user.is_moderator:
         flask.abort(403)
 
-    if comment.editing_limit_exceeded:
+    # Only enforce the time limit for regular users; moderators bypass it
+    if comment.editing_limit_exceeded and not flask.g.user.is_moderator:
         flask.abort(flask.make_response(flask.jsonify(
             {'error': 'Editing time limit exceeded.'}), 400))
 

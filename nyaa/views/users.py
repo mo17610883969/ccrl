@@ -227,6 +227,7 @@ def view_user_comments(user_name):
     comments_query = comments_query.paginate_faste(page_number, per_page=comments_per_page, step=5)
     return flask.render_template('user_comments.html',
                                  comments_query=comments_query,
+                                 comment_form=forms.CommentForm(),
                                  user=user)
 
 
