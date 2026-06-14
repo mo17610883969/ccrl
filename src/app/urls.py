@@ -10,6 +10,7 @@ urlpatterns = [
     path("", views.home, name="home"),
     path("<str:username>/<media_type:media_type>", views.media_list, name="medialist"),
     path("search", views.media_search, name="search"),
+    path("library/search", views.library_search, name="library_search"),
     path(
         "details/<source:source>/<media_type:media_type>/<str:media_id>/<str:title>",
         views.media_details,

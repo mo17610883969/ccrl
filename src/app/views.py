@@ -984,3 +984,60 @@ def service_worker():
         response = HttpResponse(f.read(), content_type="application/javascript")
         response["Service-Worker-Allowed"] = "/"
         return response
+
+
+# Maximum number of library quick-search results returned for the navbar dropdown.
+LIBRARY_SEARCH_RESULT_LIMIT = 30
+
+
+@require_GET
+def library_search(request):
+    """Search the current user's tracked items by title and return JSON.
+
+    Only items tracked by the requesting user are matched, so a user can never
+    see another user's library. Results are returned as a flat list and grouped
+    by media type on the client.
+    """
+    query = request.GET.get("q", "").strip()
+    if not query:
+        return JsonResponse({"results": []})
+
+    # Season/episode are excluded because they share their show's title and
+    # would only add noise to a quick jump to a tracked item.
+    media_types = [
+        media_type
+        for media_type in request.user.get_enabled_media_types()
+        if media_type not in (MediaTypes.SEASON.value, MediaTypes.EPISODE.value)
+    ]
+
+    results = []
+    seen_item_ids = set()
+    for media_type in media_types:
+        model = apps.get_model(app_label="app", model_name=media_type)
+        entries = (
+            model.objects.filter(
+                user=request.user,
+                item__title__icontains=query,
+            )
+            .select_related("item")
+            .order_by("item__title")
+        )
+        for entry in entries:
+            item = entry.item
+            # A user can track the same item more than once (repeats); list it once.
+            if item.id in seen_item_ids:
+                continue
+            seen_item_ids.add(item.id)
+            results.append(
+                {
+                    "media_type": item.media_type,
+                    "title": item.title,
+                    "url": app_tags.media_url(item),
+                },
+            )
+            if len(results) >= LIBRARY_SEARCH_RESULT_LIMIT:
+                break
+        if len(results) >= LIBRARY_SEARCH_RESULT_LIMIT:
+            break
+
+    return JsonResponse({"results": results})

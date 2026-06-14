@@ -289,6 +289,73 @@
                     </form>
                   </div>
                 {% endblock search_bar %}
+
+                {# Library quick-search: jump to the user's own tracked media #}
+                {% block library_search %}
+                  <div class="relative hidden md:block w-full max-w-xs ml-3"
+                       x-data="librarySearch('{% url 'library_search' %}')"
+                       @click.away="open = false"
+                       @keydown.escape.window="open = false">
+                    <div class="relative">
+                      <input type="search"
+                             id="library-search"
+                             autocomplete="off"
+                             aria-label="Search your library"
+                             placeholder="Jump to your library..."
+                             x-model="query"
+                             @input.debounce.300ms="search()"
+                             @focus="if (query.trim().length) open = true"
+                             class="w-full py-2 pl-10 pr-4 text-sm text-gray-300 bg-[#272c31] rounded-md focus:outline-none focus:ring-2 focus:ring-[#4a9eff] focus:ring-inset placeholder-gray-500">
+                      <span class="absolute left-2 top-1/2 transform -translate-y-1/2 text-gray-400 pointer-events-none">
+                        {% include "app/icons/magnifying-glass.svg" with classes="w-5 h-5" %}
+
+                      </span>
+                    </div>
+
+                    {# Hidden icon/label lookup used by the component for group headers #}
+                    <div x-ref="iconMap" class="hidden" aria-hidden="true">
+                      {% get_library_search_types user as library_search_types %}
+                      {% for library_media_type in library_search_types %}
+                        <div data-media-type="{{ library_media_type }}"
+                             data-label="{{ library_media_type|media_type_readable_plural }}">
+                          {% icon library_media_type is_active=False extra_classes="w-4 h-4" %}
+
+                        </div>
+                      {% endfor %}
+                    </div>
+
+                    {# Results dropdown #}
+                    <div x-cloak
+                         x-show="open"
+                         x-transition:enter="transition ease-out duration-100"
+                         x-transition:enter-start="transform opacity-0 scale-95"
+                         x-transition:enter-end="transform opacity-100 scale-100"
+                         x-transition:leave="transition ease-in duration-75"
+                         x-transition:leave-start="transform opacity-100 scale-100"
+                         x-transition:leave-end="transform opacity-0 scale-95"
+                         class="absolute z-30 mt-2 w-full max-h-96 overflow-y-auto text-sm bg-[#2a2e33] rounded-md shadow-lg">
+                      <template x-if="loading">
+                        <div class="px-4 py-3 text-gray-400">Searching...</div>
+                      </template>
+                      <template x-if="!loading && searched && groups.length === 0">
+                        <div class="px-4 py-3 text-gray-400">No matches in your library.</div>
+                      </template>
+                      <template x-for="group in groups" :key="group.mediaType">
+                        <div class="py-1">
+                          <div class="flex items-center gap-2 px-4 pt-1 pb-1 text-xs font-semibold uppercase tracking-wide text-gray-500">
+                            <span class="text-indigo-400" x-html="group.icon"></span>
+                            <span x-text="group.label"></span>
+                          </div>
+                          <template x-for="result in group.items" :key="result.url">
+                            <a :href="result.url"
+                               class="block px-4 py-2 text-gray-200 hover:bg-[#343a40] transition-colors duration-150 truncate"
+                               x-text="result.title"></a>
+                          </template>
+                        </div>
+                      </template>
+                    </div>
+                  </div>
+                {% endblock library_search %}
               </div>
             </div>
           </div>
@@ -331,5 +398,6 @@
 
     <script src="{% static 'js/mediaStatusDateHandler.js' %}{% get_static_file_mtime 'js/mediaStatusDateHandler.js' %}"></script>
     <script src="{% static 'js/searchShortcut.js' %}{% get_static_file_mtime 'js/searchShortcut.js' %}"></script>
+    <script src="{% static 'js/librarySearch.js' %}{% get_static_file_mtime 'js/librarySearch.js' %}"></script>
   </body>
 </html>

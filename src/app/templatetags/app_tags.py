@@ -233,6 +233,20 @@ def get_sidebar_media_types(user):
     ]
 
 
+@register.simple_tag
+def get_library_search_types(user):
+    """Return media type values searchable in the user's own library.
+
+    Season and episode entries are excluded because they share their show's
+    title and would only add noise to a quick jump to a tracked item.
+    """
+    return [
+        media_type
+        for media_type in user.get_enabled_media_types()
+        if media_type not in (MediaTypes.SEASON.value, MediaTypes.EPISODE.value)
+    ]
+
+
 @register.filter
 def media_color(media_type):
     """Return the color associated with the media type."""
